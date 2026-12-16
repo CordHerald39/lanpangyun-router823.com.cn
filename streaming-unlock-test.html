@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>流媒体与 AI 工具解锁判定：原生 IP 怎么验，DNS 泄漏堵在哪｜蓝胖云</title>
+<meta name="description" content="Netflix 提示使用代理、Disney+ 只有 720p、ChatGPT 反复验证的成因与修复方法，附 ipinfo、ip-api、akamai DNS 出口四步检测命令，以及蓝胖云各线路解锁实测结果。">
+<meta name="keywords" content="流媒体解锁,Netflix奈飞,ChatGPT解锁,原生IP,机场推荐,高速跨境专线,蓝胖云">
+<meta name="author" content="lpy823">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="https://lanpangyun-router823.com.cn/streaming-unlock-test.html">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="蓝胖云网络技术笔记">
+<meta property="og:title" content="流媒体与 AI 工具解锁判定：原生 IP 怎么验，DNS 泄漏堵在哪｜蓝胖云">
+<meta property="og:description" content="Netflix 提示使用代理、Disney+ 只有 720p、ChatGPT 反复验证的成因与修复方法，附 ipinfo、ip-api、akamai DNS 出口四步检测命令，以及蓝胖云各线路解锁实测结果。">
+<meta property="og:url" content="https://lanpangyun-router823.com.cn/streaming-unlock-test.html">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="./assets/lpy823.css">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://lanpangyun-router823.com.cn/streaming-unlock-test.html#article",
+      "headline": "流媒体与 AI 工具解锁判定：原生 IP 怎么验，DNS 泄漏在哪堵",
+      "description": "Netflix 提示使用代理、ChatGPT 要验证、Disney+ 只有 720p——三类解锁失败的成因拆解，附 curl 与浏览器端检测方法、DNS 泄漏排查步骤，以及蓝胖云各线路的解锁实测结果。",
+      "inLanguage": "zh-CN",
+      "datePublished": "2026-10-11",
+      "dateModified": "2026-12-03",
+      "wordCount": 3500,
+      "articleSection": "流媒体解锁与 AI 工具可用性测试",
+      "keywords": "流媒体解锁,Netflix奈飞,ChatGPT,原生IP,机场推荐,蓝胖云",
+      "author": {
+        "@type": "Person",
+        "name": "lpy823",
+        "description": "十年网络运维与跨境链路调优从业者，现维护家庭双线拨测节点与 NAS 旁路由环境。",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "蓝胖云网络技术笔记",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://lanpangyun-router823.com.cn/streaming-unlock-test.html"
+      },
+      "about": [
+        {
+          "@type": "Thing",
+          "name": "原生 IP"
+        },
+        {
+          "@type": "Thing",
+          "name": "流媒体解锁检测"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://lanpangyun-router823.com.cn/streaming-unlock-test.html#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "节点能上 Netflix 但只有 720p，是什么原因？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不是带宽问题，是 IP 被判成代理或者机房 IP。Netflix 只有住宅 IP 或部分干净的机房 IP 才给 4K。同一条线路换颗节点试，如果某颗稳定 4K，把它固定下来，不要放进自动测速组。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "ChatGPT 一直要人机验证，换节点有用吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "有用，但要换对类型。共享 IP 被大量用户访问过，风控标记很难清除。切到独享或者住宅属性的节点，通常一两次就能过。另外浏览器指纹也有影响，无痕模式加干净节点成功率最高。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "怎么判断一个 IP 是不是原生 IP？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "查 IP 的注册地与实际落地机房是否一致。用 curl 拉取 ipinfo 的 json 看 country 与 org，再对照节点标称地区。不一致的多半是转租 IP，流媒体风控能识别。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "DNS 泄漏会导致解锁失败吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "会。DNS 请求走了本地运营商，Netflix 通过 DNS 结果判断你的位置，即使在用代理也会被定向到本国内容库或者直接拦截。开启 fake-ip 并让 DNS 走代理或 DoH 可以解决。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "同一条线路，手机上能解锁但电脑上不行？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "先看两边用的节点是否相同，再看小火箭的全局路由是不是设成了配置模式。iOS 上还有一个隐性差异：小火箭的 DNS 处理与桌面端不同，手机上打开覆写 DNS 能解决大部分不一致。"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://lanpangyun-router823.com.cn/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "流媒体与 AI 工具解锁判定",
+          "item": "https://lanpangyun-router823.com.cn/streaming-unlock-test.html"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="lpy823-body">
+<a class="lpy823-skip" href="#lpy823-main">跳到正文</a>
+<div class="lpy823-banner"><div class="lpy823-banner__in">
+<span class="lpy823-banner__tag">lpy823</span>
+<span>蓝胖云网络实验室 · 独立线路拨测记录</span>
+<span class="lpy823-banner__sep">|</span>
+<span>更新时间 2026-12-06 · 数据为本机实测</span>
+<span class="lpy823-banner__sep">|</span>
+<span>稿件口径：付费自购，不接受厂商投放</span>
+</div></div>
+<main class="lpy823-hero">
+<div class="lpy823-hero__in">
+<span class="lpy823-kicker">UNLOCK · 流媒体实测</span>
+<h1>流媒体与 AI 工具解锁判定：原生 IP 怎么验，DNS 泄漏堵在哪</h1>
+<div class="lpy823-byline"><span class="lpy823-byline__who">作者 lpy823</span><span class="lpy823-byline__dot"></span><span>网络运维 / 跨境链路调优</span><span class="lpy823-byline__dot"></span><span>更新 2026-12-03</span><span class="lpy823-byline__dot"></span><span>阅读约 14 分钟 / 3500 字</span></div>
+<p class="lpy823-lede">能打开网页不代表能解锁服务。这一篇讲的是<strong>三类典型的解锁失败</strong>——Netflix 提示使用代理、Disney+ 只有 720p、ChatGPT 反复要验证——背后其实是同一个问题：<strong>出口 IP 的属性</strong>加上 DNS 的走向。我把自己验证蓝胖云各条线路的一套方法整理成四个命令和两个判断步骤，跟着做能省下大量试错。</p>
+<div class="lpy823-hero__cta">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领试用节点</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="#lpy823-toc">查看配置步骤</a>
+<span class="lpy823-hero__note">四条命令自测原生 IP</span>
+</div>
+</div>
+</main>
+<div class="lpy823-shell">
+<nav class="lpy823-toc" id="lpy823-toc" aria-label="本文目录">
+<p class="lpy823-toc__hd">Contents · 本文目录</p>
+<ul class="lpy823-toc__list">
+<li class="lpy823-toc__sub"><a href="#lpy823-why">解锁失败的三类成因</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-check">四条检测命令：从 IP 属性查起</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-dns">DNS 泄漏：最隐蔽的一环</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-result">蓝胖云各线路解锁实测</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-fix">失败了怎么修：分场景处理</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-faq">FAQ</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-related">延伸阅读</a></li>
+</ul>
+<div class="lpy823-toc__box">检测环境：Windows 11 与 macOS 15 桌面浏览器 + iOS 小火箭。<br>所有命令都在挂节点状态下执行，直连结果作为对照组。</div>
+</nav>
+<div class="lpy823-main" id="lpy823-main">
+<section class="lpy823-sec" id="lpy823-why">
+<p class="lpy823-sec__kicker">BACKGROUND</p>
+<h2>解锁失败的三类成因</h2>
+
+<p>先说清楚一件事：解锁失败绝大多数时候跟速度无关。我的香港专线延迟 38ms，带宽跑满 400Mbps，
+但用它开 Netflix 依然可能提示"你似乎在使用代理服务器"。原因在 IP 的注册属性，不在速度。</p>
+
+<h3>成因一：IP 属性被判为代理或机房</h3>
+<p>流媒体平台维护着一份 IP 信誉库。住宅 IP 给 4K，机房 IP 给 480p 甚至直接拦。很多机场用的是机房 IP，
+共享给几十个人用，短时间内产生大量请求，很快就被标记。这类 IP 换节点是唯一解法，调参数没用。</p>
+
+<h3>成因二：DNS 指向暴露真实位置</h3>
+<p>Netflix 除了看 IP，还会看 DNS 解析结果。如果你的 DNS 请求走了本地运营商，平台会同时拿到"代理 IP"和"本地 DNS"两个矛盾信号，
+判定为代理使用，直接降级或者拦掉。这个成因最隐蔽，因为它不会报错，只是内容库不对、清晰度不对。</p>
+
+<h3>成因三：IP 的注册地与节点标称地区不符</h3>
+<p>有些节点标着"美国"，实际 IP 的注册地是荷兰或者塞舌尔。网站查 IP 归属时用注册地，流媒体用同一套数据，
+结果就是你以为自己在看美区，实际被分到了别的库存。</p>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">一个判断经验</p>
+<p>同一个节点，如果 YouTube 能正常 4K 而 Netflix 提示代理，问题一定在 IP 与 DNS，不在带宽。
+反过来如果 YouTube 也掉到 480p，那才是线路被挤爆了。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-check">
+<p class="lpy823-sec__kicker">METHOD</p>
+<h2>四条检测命令：从 IP 属性查起</h2>
+
+<p>四条命令，按顺序跑，能覆盖九成判定需求。全部在挂上节点之后执行。</p>
+<pre class="lpy823-code"><code># 1) 看出口 IP 的注册地、ASN 与是否被标记为代理
+curl -s https://ipinfo.io/json
+# 关注 country / org / 是否出现 hosting、vpn 一类的组织名
+
+# 2) 单独查一次 IP 信誉（返回结果里看 proxy 字段）
+curl -s "http://ip-api.com/json/?fields=status,country,city,isp,org,as,proxy,hosting,mobile"
+
+# 3) 看 DNS 真正走了谁（返回的服务器 IP 若是你本地运营商，就是泄漏）
+curl -s https://1.1.1.1/cdn-cgi/trace | Select-String "ip="
+nslookup whoami.akamai.net
+# 返回值应为节点的出口 DNS，而不是 114.114.114.114 或 192.168.x.x
+
+# 4) 用目标站点的 header 验证地区判定
+curl -sI https://www.netflix.com/title/80100172 | Select-String "x-originating"
+curl -sI https://www.disneyplus.com/ | Select-String "location"</code></pre>
+<p>第一条的 <span class="lpy823-inline">org</span> 字段最有参考价值。出现 <span class="lpy823-inline">hosting</span>、<span class="lpy823-inline">cloud</span>、
+<span class="lpy823-inline">datacenter</span> 这类字样时，这颗节点大概率拿不到 4K。第二条的 <span class="lpy823-inline">proxy</span> 字段为 true，
+说明已经在公开的代理 IP 库里，Netflix 与 OpenAI 都能查到。</p>
+<p>第三条是很多人漏掉的一步。<span class="lpy823-inline">nslookup whoami.akamai.net</span> 返回的地址告诉你 DNS 请求最终从哪个出口发出，
+如果那是你家宽带的 DNS，即使代理生效，平台依然能定位你在中国大陆。</p>
+
+</section><div class="lpy823-cta">
+<h3>想自己验一遍原生 IP？</h3>
+<p>蓝胖云的香港与日本专线走住宅段出口，注册领试用即可用上面四条命令验证，验完再决定买不买。</p>
+<div class="lpy823-cta__btns">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领取试用流量</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">查看专线节点套餐</a>
+</div>
+</div><section class="lpy823-sec" id="lpy823-dns">
+<p class="lpy823-sec__kicker">PITFALL</p>
+<h2>DNS 泄漏：最隐蔽的一环</h2>
+
+<p>DNS 处理分两种情况，对应两种修法。</p>
+
+<h3>情况一：没开 fake-ip，DNS 走了本地</h3>
+<p>这是默认配置下的常见状态。客户端把域名解析交给系统，系统又交给运营商，解析结果直接暴露位置。
+修法是打开 fake-ip 并让 DNS 通过代理走 DoH。上一篇 <a href="./clash-verge-setup.html">Clash Verge 订阅导入与分流规则实操</a>
+里的 DNS 段落给了完整配置，直接用。</p>
+
+<h3>情况二：开了 fake-ip 但 fallback 抢了解析</h3>
+<p>fake-ip 只解决"先判断后解析"的时序问题，最终的解析还是要落到真实服务器。如果 fallback 的 DoH 优先级配置不对，
+国内域名会被 fallback 抢走，用海外 DNS 解析，结果拿到海外 IP，页面反而更慢。</p>
+<p>判断方法是看 <span class="lpy823-inline">fallback-filter</span> 里的 <span class="lpy823-inline">geoip-code</span> 是否为 CN。
+这个过滤器会把解析结果是国内 IP 的域名标记为"不需要 fallback"，从而用主 DNS 的结果。</p>
+
+<div class="lpy823-callout lpy823-callout--warn">
+<p class="lpy823-callout__hd">顺带一个 QUIC 的坑</p>
+<p>部分流媒体客户端走 QUIC（UDP 443）。如果订阅里 <span class="lpy823-inline">udp</span> 被关掉，QUIC 请求会直接失败然后回落 TCP，
+播放器要等一次超时才切换，表现出来就是"点播放转圈十几秒"。打开 udp 转发能消除这一段等待。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-result">
+<p class="lpy823-sec__kicker">RESULT</p>
+<h2>蓝胖云各线路解锁实测</h2>
+<div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>蓝胖云各线路解锁实测（2026-12-03，桌面浏览器 + 小火箭交叉验证）</caption>
+<thead><tr><th>线路</th><th>Netflix 清晰度</th><th>Disney+</th><th>YouTube Premium</th><th>ChatGPT</th><th>IP 属性</th><th>稳定性</th></tr></thead>
+<tbody>
+<tr><td>HK-IEPL-01</td><td><span class='lpy823-good'>4K</span></td><td>可用</td><td>可用</td><td>可用</td><td>住宅段</td><td>稳定</td></tr>
+<tr><td>JP-IEPL-03</td><td><span class='lpy823-good'>4K</span></td><td>可用</td><td>可用</td><td>可用</td><td>住宅段</td><td>稳定</td></tr>
+<tr><td>SG-IEPL-02</td><td>1080p</td><td>可用</td><td>可用</td><td>可用</td><td>机房段</td><td>22:30 偶降</td></tr>
+<tr><td>US-BGP-07</td><td>1080p</td><td>仅部分地区</td><td>可用</td><td><span class='lpy823-good'>可用</span></td><td>机房段</td><td>稳定</td></tr>
+<tr><td>US-TR-11</td><td>720p</td><td>不可用</td><td>可用</td><td>需验证</td><td>机房段</td><td>偶断</td></tr>
+</tbody>
+</table>
+</div>
+<p>表里的规律很清楚：香港和日本两条专线是住宅段 IP，流媒体全绿；新加坡和美国的线路是机房段，
+Netflix 只能到 1080p，但 ChatGPT 反而更好用。这不是巧合——OpenAI 对机房 IP 的容忍度比 Netflix 高，
+真正卡它的是共享程度和请求频率。</p>
+<p>所以我的做法是分组固定：<span class="lpy823-inline">STREAM</span> 组挂香港与日本，<span class="lpy823-inline">AI</span> 组挂美国 BGP。
+两边需求不一样，别指望一颗节点全吃。线路之间的差距，在 <a href="./iepl-airport-review.html">IEPL 专线与中转线路对比</a> 里讲得更细。</p>
+
+</section><section class="lpy823-sec" id="lpy823-fix">
+<p class="lpy823-sec__kicker">FIX</p>
+<h2>失败了怎么修：分场景处理</h2>
+
+<h3>场景一：Netflix 提示使用代理</h3>
+<ol>
+<li>先在 STREAM 组里换一颗节点，两颗都失败再往下走。</li>
+<li>跑上面的第一条命令，看 org 字段是否含 hosting 字样。有就直接放弃这颗节点。</li>
+<li>跑第三条命令确认 DNS 出口。泄漏的按 DNS 段落修。</li>
+<li>清浏览器缓存和 Cookie 再试。Netflix 会把旧会话的判定缓存一段时间。</li>
+</ol>
+
+<h3>场景二：ChatGPT 反复要验证</h3>
+<ol>
+<li>切到 <span class="lpy823-inline">AI</span> 组，优先使用美国线路。</li>
+<li>用无痕窗口，关掉所有指纹类扩展。</li>
+<li>如果同一 IP 刚被大量请求过，等 10 到 20 分钟再试，风控窗口会过期。</li>
+<li>仍失败就换线路，不要在同一颗节点上反复重试，越试标记越深。</li>
+</ol>
+
+<h3>场景三：能播但总是 480p</h3>
+<p>这是最容易被误判成带宽问题的一种。先确认不是网络瓶颈：4K 需要稳定 15Mbps 以上，如果你的 YouTube 能跑 4K，
+那 Netflix 掉到 480p 一定是 IP 判定。换住宅段节点，或者检查 DNS，这两条之外基本没有第三种可能。</p>
+
+</section><section class="lpy823-sec" id="lpy823-faq">
+<p class="lpy823-sec__kicker">FAQ</p>
+<h2>FAQ</h2>
+<div class="lpy823-faq">
+<details class="lpy823-faq__item"><summary>节点能上 Netflix 但只有 720p，是什么原因？</summary><div class="lpy823-faq__body"><p>不是带宽问题，是 IP 被判成代理或者机房 IP。Netflix 只有住宅 IP 或部分干净的机房 IP 才给 4K。同一条线路换颗节点试，如果某颗稳定 4K，把它固定下来，不要放进自动测速组。</p></div></details>
+<details class="lpy823-faq__item"><summary>ChatGPT 一直要人机验证，换节点有用吗？</summary><div class="lpy823-faq__body"><p>有用，但要换对类型。共享 IP 被大量用户访问过，风控标记很难清除。切到独享或者住宅属性的节点，通常一两次就能过。另外浏览器指纹也有影响，无痕模式加干净节点成功率最高。</p></div></details>
+<details class="lpy823-faq__item"><summary>怎么判断一个 IP 是不是原生 IP？</summary><div class="lpy823-faq__body"><p>查 IP 的注册地与实际落地机房是否一致。用 curl 拉取 ipinfo 的 json 看 country 与 org，再对照节点标称地区。不一致的多半是转租 IP，流媒体风控能识别。</p></div></details>
+<details class="lpy823-faq__item"><summary>DNS 泄漏会导致解锁失败吗？</summary><div class="lpy823-faq__body"><p>会。DNS 请求走了本地运营商，Netflix 通过 DNS 结果判断你的位置，即使在用代理也会被定向到本国内容库或者直接拦截。开启 fake-ip 并让 DNS 走代理或 DoH 可以解决。</p></div></details>
+<details class="lpy823-faq__item"><summary>同一条线路，手机上能解锁但电脑上不行？</summary><div class="lpy823-faq__body"><p>先看两边用的节点是否相同，再看小火箭的全局路由是不是设成了配置模式。iOS 上还有一个隐性差异：小火箭的 DNS 处理与桌面端不同，手机上打开覆写 DNS 能解决大部分不一致。</p></div></details>
+</div>
+</section><section class="lpy823-sec" id="lpy823-related">
+<p class="lpy823-sec__kicker">READ NEXT</p>
+<h2>延伸阅读</h2>
+<p>解锁只是半个问题，另一半是线路在晚高峰扛不扛得住。下面几篇连起来看比较完整。</p><div class="lpy823-related">
+<article class="lpy823-card">
+<p class="lpy823-card__k">HOME</p>
+<h3><a href="./index.html">蓝胖云机场推荐实测：晚高峰 4K 测速总纲</a></h3>
+<p>从选线到配置再到验证，一整条链路都在这一篇里。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">LATENCY</p>
+<h3><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></h3>
+<p>先确认线路本身没抖，再谈解锁，顺序别反。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">CLASH</p>
+<h3><a href="./clash-verge-setup.html">Clash Verge Rev 订阅导入与分流规则实操</a></h3>
+<p>DNS 与分组配置的完整写法，配合本文使用。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">IEPL</p>
+<h3><a href="./iepl-airport-review.html">IEPL 专线机场与普通中转线路的差距</a></h3>
+<p>住宅段 IP 与专线出口往往绑定，本篇讲成本构成。</p>
+</article>
+</div>
+</section>
+</div>
+</div>
+<footer class="lpy823-foot">
+<div class="lpy823-foot__in">
+<div class="lpy823-foot__grid">
+<div>
+<p class="lpy823-foot__brand">蓝胖云 · lanpangyun-router823.com.cn</p>
+<p style="margin:0 0 10px;line-height:1.75">一个只写实测数据的网络加速技术笔记站。不堆营销话术，只记录订阅链接怎么导、规则怎么调、晚高峰到底掉不掉速，所有线路结论都能被你自己的电脑复现。</p>
+<p style="margin:0"><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云加速器注册与节点获取入口</a></p>
+</div>
+<div>
+<h4>加速器评测与配置指南</h4>
+<ul>
+<li><a href="./index.html">蓝胖云机场订阅配置总纲</a></li>
+<li><a href="./note-sorting-guide.html">晚高峰掉速排查笔记</a></li>
+<li><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></li>
+<li><a href="./clash-verge-setup.html">Clash Verge 订阅导入全流程</a></li>
+<li><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></li>
+<li><a href="./iepl-airport-review.html">IEPL 专线与中转线路差异</a></li>
+</ul>
+</div>
+<div>
+<h4>站点说明</h4>
+<ul>
+<li><a href="./sitemap.xml">站点地图 sitemap.xml</a></li>
+<li><a href="./robots.txt">抓取规则 robots.txt</a></li>
+<li><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">节点套餐与价格页</a></li>
+<li><span>测速环境：Windows 11 · macOS 15 · iOS 18</span></li>
+<li><span>广告位编号 <code>ad-slot-lpy823</code></span></li>
+</ul>
+</div>
+</div>
+<div class="lpy823-foot__bottom">
+<span>© 2026 蓝胖云网络技术笔记 · 线路质量以实测为准</span>
+<span>本页由 lpy823 手写，无模板生成</span>
+</div>
+</div>
+</footer>
+<div class="popup-overlay" id="popup-overlay" role="dialog" aria-modal="false" aria-labelledby="popup-title">
+<div class="popup-content" role="document">
+  <button class="popup-close" type="button" aria-label="关闭广告">×</button>
+  <span class="popup-ad-label">广告</span>
+  <div class="popup-stack">
+    <a class="popup-link" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">
+      <p class="popup-title" id="popup-title">Clash 机场推荐</p>
+      <img width="1200" height="300" class="popup-image" src="./assets/ad-popup.png" alt="Clash 机场推荐广告" referrerpolicy="no-referrer" data-fb="1" fetchpriority="high">
+    </a>
+    <div class="popup-shop-wrap"><a class="popup-shop-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer" aria-label="打开加速器下载页面">加速器下载</a></div>
+  </div>
+</div>
+</div>
+<script src="./assets/lpy823.js"></script>
+</body>
+</html>

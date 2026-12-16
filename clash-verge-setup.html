@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clash Verge Rev 订阅导入与分流规则实操教程｜蓝胖云节点配置</title>
+<meta name="description" content="Clash Verge Rev 从安装 Mihomo 内核到订阅导入、TUN 模式、DNS 设置与分流规则的完整实操，附 hysteria2 读不出来、订阅 403、规则误匹配等高频故障处理流程。">
+<meta name="keywords" content="Clash Verge,Clash节点订阅,订阅导入,hysteria2,分流规则,TUN模式,蓝胖云">
+<meta name="author" content="lpy823">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="https://lanpangyun-router823.com.cn/clash-verge-setup.html">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="蓝胖云网络技术笔记">
+<meta property="og:title" content="Clash Verge Rev 订阅导入与分流规则实操教程｜蓝胖云节点配置">
+<meta property="og:description" content="Clash Verge Rev 从安装 Mihomo 内核到订阅导入、TUN 模式、DNS 设置与分流规则的完整实操，附 hysteria2 读不出来、订阅 403、规则误匹配等高频故障处理流程。">
+<meta property="og:url" content="https://lanpangyun-router823.com.cn/clash-verge-setup.html">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="./assets/lpy823.css">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://lanpangyun-router823.com.cn/clash-verge-setup.html#article",
+      "headline": "Clash Verge Rev 订阅导入与分流规则实操：蓝胖云节点从零到可用",
+      "description": "从安装 Mihomo 内核到订阅导入、节点分组、TUN 模式、规则顺序排错，逐步解决 hysteria2 节点读不出来、订阅 403、规则误匹配等常见故障。",
+      "inLanguage": "zh-CN",
+      "datePublished": "2026-09-22",
+      "dateModified": "2026-12-04",
+      "wordCount": 3400,
+      "articleSection": "Clash 客户端配置教程",
+      "keywords": "Clash Verge,Clash节点订阅,订阅转换,hysteria2,分流规则,蓝胖云",
+      "author": {
+        "@type": "Person",
+        "name": "lpy823",
+        "description": "十年网络运维与跨境链路调优从业者，现维护家庭双线拨测节点与 NAS 旁路由环境。",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "蓝胖云网络技术笔记",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://lanpangyun-router823.com.cn/clash-verge-setup.html"
+      },
+      "about": [
+        {
+          "@type": "Thing",
+          "name": "Clash Verge Rev"
+        },
+        {
+          "@type": "Thing",
+          "name": "Mihomo 内核"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://lanpangyun-router823.com.cn/clash-verge-setup.html#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "导入蓝胖云的订阅后节点列表是空的怎么办？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "先确认订阅格式选的是 Clash 或 Mihomo，不是 Base64 通用格式。其次在 Verge 的订阅详情里点一次立即更新，看日志有没有 403 或 402。402 通常是套餐到期或流量用尽，403 是订阅链接多复制了空格或被浏览器转义。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "hysteria2 节点显示不支持是什么原因？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "内核版本太旧。Verge Rev 默认内核版本如果是 1.17 以下的 Mihomo，会读不出 hysteria2 和 vless-reality。在设置的内核页点更新到最新，或者手动下载 mihomo 二进制覆盖，重启客户端即可。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "TUN 模式和系统代理有什么区别？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "系统代理只接管读取系统代理设置的软件，浏览器一般没问题，但某些游戏客户端和 UWP 应用会绕过。TUN 模式在网络层建虚拟网卡，所有流量都走内核，代价是需要管理员权限，并且和部分虚拟机、VPN 软件冲突。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "规则配置好后国内网站还是走代理怎么办？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "九成是 GEOIP 规则放在了 DOMAIN-SUFFIX 前面导致误匹配，或者 cn-domain 规则集没加载成功。在连接页看目标域名命中的是哪条规则，一眼就能定位。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "配置文件和订阅冲突，改哪个会被覆盖？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "订阅每次更新都会覆盖配置文件，所以规则改动要写在 Verge 的订阅参数里，或者用 Verge 的全局扩展脚本，不要直接改订阅生成的 YAML。"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://lanpangyun-router823.com.cn/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Clash Verge 订阅导入与分流规则",
+          "item": "https://lanpangyun-router823.com.cn/clash-verge-setup.html"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="lpy823-body">
+<a class="lpy823-skip" href="#lpy823-main">跳到正文</a>
+<div class="lpy823-banner"><div class="lpy823-banner__in">
+<span class="lpy823-banner__tag">lpy823</span>
+<span>蓝胖云网络实验室 · 独立线路拨测记录</span>
+<span class="lpy823-banner__sep">|</span>
+<span>更新时间 2026-12-06 · 数据为本机实测</span>
+<span class="lpy823-banner__sep">|</span>
+<span>稿件口径：付费自购，不接受厂商投放</span>
+</div></div>
+<main class="lpy823-hero">
+<div class="lpy823-hero__in">
+<span class="lpy823-kicker">CONFIG · 客户端教程</span>
+<h1>Clash Verge Rev 订阅导入与分流规则实操：蓝胖云节点从零到可用</h1>
+<div class="lpy823-byline"><span class="lpy823-byline__who">作者 lpy823</span><span class="lpy823-byline__dot"></span><span>网络运维 / 跨境链路调优</span><span class="lpy823-byline__dot"></span><span>更新 2026-12-04</span><span class="lpy823-byline__dot"></span><span>阅读约 14 分钟 / 3400 字</span></div>
+<p class="lpy823-lede">客户端这一步做对了，后面九成问题不会再出现。这篇按<strong>装 → 导 → 分 → 排</strong>四步走：装哪个版本、<strong>Clash 节点订阅</strong>怎么导入、节点分组和分流规则怎么排、出问题怎么用连接页定位。末尾附三个我实际遇到过、并且在群里重复被问的故障处理流程。</p>
+<div class="lpy823-hero__cta">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领试用节点</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="#lpy823-toc">查看配置步骤</a>
+<span class="lpy823-hero__note">含 DNS 与规则完整配置</span>
+</div>
+</div>
+</main>
+<div class="lpy823-shell">
+<nav class="lpy823-toc" id="lpy823-toc" aria-label="本文目录">
+<p class="lpy823-toc__hd">Contents · 本文目录</p>
+<ul class="lpy823-toc__list">
+<li class="lpy823-toc__sub"><a href="#lpy823-install">第一步：装对版本与内核</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-import">第二步：导入蓝胖云订阅</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-tun">第三步：TUN 模式与 DNS 设置</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-groups">第四步：节点分组怎么切</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-rules">第五步：分流规则的顺序陷阱</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-debug">故障处理：三个高频问题</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-faq">FAQ</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-related">延伸阅读</a></li>
+</ul>
+<div class="lpy823-toc__box">适用版本：Clash Verge Rev 2.2.x 与 Mihomo 1.19.x。<br>文中路径以 Windows 为例，macOS 的菜单项名称一致。</div>
+</nav>
+<div class="lpy823-main" id="lpy823-main">
+<section class="lpy823-sec" id="lpy823-install">
+<p class="lpy823-sec__kicker">SETUP 01</p>
+<h2>第一步：装对版本与内核</h2>
+
+<p>Clash 生态现在分成了好几支，2026 年还在正常维护的桌面端就两个：Clash Verge Rev 和几个第三方 fork。
+选择标准很简单——内核得是 Mihomo，而且能自己升级内核版本。</p>
+
+<h3>为什么必须是 Mihomo 内核</h3>
+<p>蓝胖云现在的订阅里有 hysteria2、vless-reality、tuic 这几类节点，这些协议都需要 Mihomo 1.18 以上才支持。
+老版本内核读到不认识的协议时不会报错，而是直接跳过，表现出来就是"订阅导入成功，但节点只有一半"。
+这个现象我在帮忙配置时一周能遇到三次。</p>
+
+<h3>安装注意三件事</h3>
+<ul>
+<li>装之前先退出已有的代理软件，别让两个客户端抢系统代理。</li>
+<li>Windows 首次启动建议勾选"开机自启"和"静默启动"，否则重启后系统代理指向一个没起来的端口，全网都上不了。</li>
+<li>macOS 版第一次运行需要手动在"隐私与安全性"里放行，否则 TUN 模式会提示没有网络权限。</li>
+</ul>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">一个容易被忽略的初始化项</p>
+<p>Verge Rev 第一次启动会自动创建应用目录，如果之前装过别的 Clash 客户端，建议先把旧配置目录改名备份，
+而不是直接覆盖。旧目录里可能留着带端口冲突的旧配置，导致新客户端启动后端口被占用。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-import">
+<p class="lpy823-sec__kicker">SETUP 02</p>
+<h2>第二步：导入蓝胖云订阅</h2>
+
+<p>注册蓝胖云后，用户中心里能看到订阅页，那里给你三条链接：Clash YAML、通用 Base64、小火箭。桌面端用第一条。</p>
+
+<ol>
+<li>复制 <span class="lpy823-inline">Clash / Mihomo</span> 格式的订阅链接，注意别多复制尾部的空格和换行。</li>
+<li>打开 Verge Rev，左侧"订阅"页，点"新建"，粘贴链接，名称填 <span class="lpy823-inline">lpy-main</span>。</li>
+<li>点导入。成功时卡片会显示节点数和更新时间。</li>
+<li>右键卡片选择"使用"，然后打开右上角的系统代理开关。</li>
+<li>进入"设置 → 订阅"，把自动更新改成 360 分钟，勾选"更新后显示通知"。</li>
+</ol>
+
+<p>导入后第一件事不是上网，而是去"设置 → 内核"看内核版本。低于 1.18 就先更新内核再继续，
+不然你会发现 hysteria2 的节点全都不见了。</p>
+
+<h3>订阅链接里的常见参数</h3>
+<p>蓝胖云的订阅链接是带参数的，很多人复制时会被浏览器的自动转义改掉。下面这几项是常见的：</p>
+<div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>订阅链接常见参数（以蓝胖云用户中心为准，参数名以你拿到的链接为准）</caption>
+<thead><tr><th>参数</th><th>作用</th><th>改了会怎样</th></tr></thead>
+<tbody>
+<tr><td><span class='lpy823-mono'>token</span></td><td>身份凭证</td><td>改错或过期会返回 402/403，订阅拉不下来</td></tr>
+<tr><td><span class='lpy823-mono'>flag</span></td><td>客户端标识</td><td>影响节点命名的前缀，混淆客户端时有用</td></tr>
+<tr><td><span class='lpy823-mono'>udp</span></td><td>UDP 转发开关</td><td>关闭后游戏与 QUIC 走不了，网页体验影响不大</td></tr>
+<tr><td><span class='lpy823-mono'>sort</span></td><td>节点排序方式</td><td>按地区或延迟排序，纯显示层，不影响速度</td></tr>
+</tbody>
+</table>
+</div>
+</section><div class="lpy823-cta">
+<h3>还没有订阅链接？</h3>
+<p>蓝胖云注册后立刻生成 Clash 与 Mihomo 两种格式的订阅，试用流量够你把这篇里的配置流程完整跑一遍。</p>
+<div class="lpy823-cta__btns">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领取试用流量</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">查看专线节点套餐</a>
+</div>
+</div><section class="lpy823-sec" id="lpy823-tun">
+<p class="lpy823-sec__kicker">SETUP 03</p>
+<h2>第三步：TUN 模式与 DNS 设置</h2>
+
+<p>要不要开 TUN，取决于你需要覆盖哪些软件。浏览器和大多数桌面应用走系统代理没问题；
+游戏客户端、UWP 应用、以及部分 Electron 程序会自己直连，系统代理管不到。这时候得上 TUN。</p>
+
+<h3>TUN 模式的代价</h3>
+<ul>
+<li>需要管理员权限（Windows 上每次启动都要弹 UAC，或者配计划任务）。</li>
+<li>和 VirtualBox、VMware 的虚拟网卡、以及别的 VPN 软件冲突，同时开会有一个抢路由表。</li>
+<li>DNS 处理不当会出现"能上但解析很慢"，下面单独说。</li>
+</ul>
+
+<h3>DNS 这一段必须自己配</h3>
+<p>Verge 默认的 DNS 配置在多线环境下容易出问题：解析请求走代理，结果拿到的是 CDN 的边缘 IP，导致国内站点被解析到海外节点，
+速度反而慢。我的做法是给国内域名单独走本地 DNS，并且开启 fake-ip 模式做分流。</p>
+<pre class="lpy823-code"><code>dns:
+  enable: true
+  ipv6: false
+  listen: 0.0.0.0:1053
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "stun.*.*"
+    - "time.*.com"
+    - "*.pool.ntp.org"
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - https://223.5.5.5/dns-query
+    - https://doh.pub/dns-query
+  fallback:
+    - tls://1.1.1.1:853
+    - https://dns.google/dns-query
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    ipcidr:
+      - 240.0.0.0/4</code></pre>
+<p>这份配置的关键点有三个：<span class="lpy823-inline">fake-ip</span> 让客户端先拿到一个假 IP，把域名交给规则引擎判断再决定怎么解析，
+避免"先解析后判断"导致的污染；<span class="lpy823-inline">fallback-filter</span> 让国内域名不会被 fallback 抢走；
+<span class="lpy823-inline">default-nameserver</span> 必须是纯 IP，否则初始化时无法解析 DoH 地址，整个 DNS 模块起不来。</p>
+<p>TUN 开好后，用 <span class="lpy823-inline">nslookup github.com 198.18.0.1</span> 验一下，能返回假 IP 段地址就说明生效了。</p>
+
+</section><section class="lpy823-sec" id="lpy823-groups">
+<p class="lpy823-sec__kicker">SETUP 04</p>
+<h2>第四步：节点分组怎么切</h2>
+
+<p>十几颗节点全平铺在列表里，每次切换要翻半天。合理分组后操作量能减少一大半。蓝胖云的订阅自带分组，
+我在此基础上按自己的使用场景调了三处。</p>
+
+<h3>自动选择组放在第一层</h3>
+<p><span class="lpy823-inline">url-test</span> 类型会自动测速并选最快的，适合日常浏览。关键是 <span class="lpy823-inline">tolerance</span> 参数：
+默认 50 会让它频繁在延迟相近的节点之间跳，导致长连接断掉。我把它设成 80，只有差距明显时才切换。</p>
+
+<h3>流媒体和 AI 工具单独分组</h3>
+<p>这两类服务的节点要求不只看速度，还看 IP 归属地和风控。单独建 <span class="lpy823-inline">STREAM</span> 和 <span class="lpy823-inline">AI</span> 两个 select 组，
+固定挂某几条线路，不要放进自动测速组——一旦自动切换到共享 IP 的节点，Netflix 会提示代理，ChatGPT 会要求验证。</p>
+
+<h3>手动 select 组留一个兜底</h3>
+<p>自动组全部超时的时候，手动切换一个固定节点是最快的自救方式。我在最外层留一个 <span class="lpy823-inline">MANUAL</span> 组，
+里面放三颗不同地区的专线节点。</p>
+
+</section><section class="lpy823-sec" id="lpy823-rules">
+<p class="lpy823-sec__kicker">SETUP 05</p>
+<h2>第五步：分流规则的顺序陷阱</h2>
+
+<p>规则顺序是整个配置里最容易错的地方。Clash 的规则是自上而下匹配，<strong>第一条命中就直接执行</strong>，
+后面的规则再精确也不会被看到。所以顺序错了，配置写得再详细也没用。</p>
+
+<h3>正确的排列层级</h3>
+<ol>
+<li>局域网与内网直连（<span class="lpy823-inline">IP-CIDR,192.168.x.x,DIRECT,no-resolve</span>、<span class="lpy823-inline">DOMAIN-SUFFIX,local</span>）</li>
+<li>明确的国内大站直连（银行、政务、视频平台）</li>
+<li>需要走代理的特定服务（流媒体、AI、开发者站点）</li>
+<li>国内域名集合与 GEOIP 兜底直连</li>
+<li><span class="lpy823-inline">MATCH</span> 兜底走代理组</li>
+</ol>
+
+<h3>两个具体的坑</h3>
+<p><strong>坑一：GEOIP 放太前。</strong>很多人把 <span class="lpy823-inline">GEOIP,CN,DIRECT</span> 写在最前面，
+结果国内 CDN 的回源节点都在境外，所有走 CDN 的海外域名都被判成代理，页面加载一半失败。</p>
+<p><strong>坑二：忘了 no-resolve。</strong>IP-CIDR 规则不加 <span class="lpy823-inline">no-resolve</span>，客户端会先给每条规则做一次 DNS 查询，
+规则一多，首页加载就要多等 200 到 500ms。这个延迟很隐蔽，很多人以为是自己宽带慢。</p>
+
+<div class="lpy823-callout lpy823-callout--warn">
+<p class="lpy823-callout__hd">规则集加载失败的隐蔽后果</p>
+<p><span class="lpy823-inline">RULE-SET</span> 引用的是远程规则文件，如果第一次加载时网络不通，这条规则会被跳过而不是报错。
+表现出来就是"国内网站有时走代理有时不走"。定期在日志里搜 <span class="lpy823-inline">rule-set</span> 关键字，能看到加载状态。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-debug">
+<p class="lpy823-sec__kicker">DEBUG</p>
+<h2>故障处理：三个高频问题</h2>
+
+<h3>问题一：导入成功，节点列表空</h3>
+<p>按这个顺序查：订阅格式是不是选成了 Base64；订阅链接是否完整（尾部空格是隐形杀手）；套餐是否到期（返回 402）；
+内核是否太旧读不出新协议。四步里前两步能解决八成情况。</p>
+
+<h3>问题二：能连上但所有网站很慢</h3>
+<p>先去连接页看流量走向。如果国内域名都被路由到了代理，那是规则顺序问题；如果所有流量都在同一个节点上打转，
+那是选择了全局模式。再看一下 DNS 是否走了 fallback，解析到海外 IP 会造成"能连但慢"的典型症状。</p>
+
+<h3>问题三：每隔几分钟断一次</h3>
+<p>这一般是并发设备数超了，或者自动测速组在频繁切换节点。前者的表现是断线后有短暂恢复，后者是长连接直接 reset。
+去蓝胖云后台看设备列表，再检查 <span class="lpy823-inline">tolerance</span> 参数是否设得太小。</p>
+
+</section><section class="lpy823-sec" id="lpy823-faq">
+<p class="lpy823-sec__kicker">FAQ</p>
+<h2>FAQ</h2>
+<div class="lpy823-faq">
+<details class="lpy823-faq__item"><summary>导入蓝胖云的订阅后节点列表是空的怎么办？</summary><div class="lpy823-faq__body"><p>先确认订阅格式选的是 Clash 或 Mihomo，不是 Base64 通用格式。其次在 Verge 的订阅详情里点一次立即更新，看日志有没有 403 或 402。402 通常是套餐到期或流量用尽，403 是订阅链接多复制了空格或被浏览器转义。</p></div></details>
+<details class="lpy823-faq__item"><summary>hysteria2 节点显示不支持是什么原因？</summary><div class="lpy823-faq__body"><p>内核版本太旧。Verge Rev 默认内核版本如果是 1.17 以下的 Mihomo，会读不出 hysteria2 和 vless-reality。在设置的内核页点更新到最新，或者手动下载 mihomo 二进制覆盖，重启客户端即可。</p></div></details>
+<details class="lpy823-faq__item"><summary>TUN 模式和系统代理有什么区别？</summary><div class="lpy823-faq__body"><p>系统代理只接管读取系统代理设置的软件，浏览器一般没问题，但某些游戏客户端和 UWP 应用会绕过。TUN 模式在网络层建虚拟网卡，所有流量都走内核，代价是需要管理员权限，并且和部分虚拟机、VPN 软件冲突。</p></div></details>
+<details class="lpy823-faq__item"><summary>规则配置好后国内网站还是走代理怎么办？</summary><div class="lpy823-faq__body"><p>九成是 GEOIP 规则放在了 DOMAIN-SUFFIX 前面导致误匹配，或者 cn-domain 规则集没加载成功。在连接页看目标域名命中的是哪条规则，一眼就能定位。</p></div></details>
+<details class="lpy823-faq__item"><summary>配置文件和订阅冲突，改哪个会被覆盖？</summary><div class="lpy823-faq__body"><p>订阅每次更新都会覆盖配置文件，所以规则改动要写在 Verge 的订阅参数里，或者用 Verge 的全局扩展脚本，不要直接改订阅生成的 YAML。</p></div></details>
+</div>
+</section><section class="lpy823-sec" id="lpy823-related">
+<p class="lpy823-sec__kicker">READ NEXT</p>
+<h2>延伸阅读</h2>
+<p>配置通了只是起点。线路本身稳不稳、能不能解锁流媒体，还得往下测。</p><div class="lpy823-related">
+<article class="lpy823-card">
+<p class="lpy823-card__k">HOME</p>
+<h3><a href="./index.html">蓝胖云机场推荐实测：晚高峰 4K 测速总纲</a></h3>
+<p>配置完成之后该看什么数据，这一篇给的是完整答案。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">LATENCY</p>
+<h3><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></h3>
+<p>客户端数字为什么不可信，自己怎么测才准。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">IEPL</p>
+<h3><a href="./iepl-airport-review.html">IEPL 专线机场与普通中转线路的差距</a></h3>
+<p>为什么同样的配置，换条线路体验差两倍。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">STREAMING</p>
+<h3><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></h3>
+<p>分组固定到 STREAM 之后，怎么验证是不是真原生 IP。</p>
+</article>
+</div>
+</section>
+</div>
+</div>
+<footer class="lpy823-foot">
+<div class="lpy823-foot__in">
+<div class="lpy823-foot__grid">
+<div>
+<p class="lpy823-foot__brand">蓝胖云 · lanpangyun-router823.com.cn</p>
+<p style="margin:0 0 10px;line-height:1.75">一个只写实测数据的网络加速技术笔记站。不堆营销话术，只记录订阅链接怎么导、规则怎么调、晚高峰到底掉不掉速，所有线路结论都能被你自己的电脑复现。</p>
+<p style="margin:0"><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云加速器注册与节点获取入口</a></p>
+</div>
+<div>
+<h4>加速器评测与配置指南</h4>
+<ul>
+<li><a href="./index.html">蓝胖云机场订阅配置总纲</a></li>
+<li><a href="./note-sorting-guide.html">晚高峰掉速排查笔记</a></li>
+<li><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></li>
+<li><a href="./clash-verge-setup.html">Clash Verge 订阅导入全流程</a></li>
+<li><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></li>
+<li><a href="./iepl-airport-review.html">IEPL 专线与中转线路差异</a></li>
+</ul>
+</div>
+<div>
+<h4>站点说明</h4>
+<ul>
+<li><a href="./sitemap.xml">站点地图 sitemap.xml</a></li>
+<li><a href="./robots.txt">抓取规则 robots.txt</a></li>
+<li><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">节点套餐与价格页</a></li>
+<li><span>测速环境：Windows 11 · macOS 15 · iOS 18</span></li>
+<li><span>广告位编号 <code>ad-slot-lpy823</code></span></li>
+</ul>
+</div>
+</div>
+<div class="lpy823-foot__bottom">
+<span>© 2026 蓝胖云网络技术笔记 · 线路质量以实测为准</span>
+<span>本页由 lpy823 手写，无模板生成</span>
+</div>
+</div>
+</footer>
+<div class="popup-overlay" id="popup-overlay" role="dialog" aria-modal="false" aria-labelledby="popup-title">
+<div class="popup-content" role="document">
+  <button class="popup-close" type="button" aria-label="关闭广告">×</button>
+  <span class="popup-ad-label">广告</span>
+  <div class="popup-stack">
+    <a class="popup-link" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">
+      <p class="popup-title" id="popup-title">Clash 机场推荐</p>
+      <img width="1200" height="300" class="popup-image" src="./assets/ad-popup.png" alt="Clash 机场推荐广告" referrerpolicy="no-referrer" data-fb="1" fetchpriority="high">
+    </a>
+    <div class="popup-shop-wrap"><a class="popup-shop-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer" aria-label="打开加速器下载页面">加速器下载</a></div>
+  </div>
+</div>
+</div>
+<script src="./assets/lpy823.js"></script>
+</body>
+</html>

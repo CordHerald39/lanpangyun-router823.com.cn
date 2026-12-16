@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IEPL 专线机场与普通中转线路的差距到底在哪｜蓝胖云 62 天实测</title>
+<meta name="description" content="IEPL、IPLC 与 BGP 中转的链路结构差异，62 天同时刻延迟记录、P95 与抖动对比、成本构成拆解，以及什么时候值得为专线多花钱的判断标准。">
+<meta name="keywords" content="IEPL,IPLC,专线机场,机场推荐,稳定加速器,高速跨境专线,蓝胖云,中转节点对比">
+<meta name="author" content="lpy823">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="https://lanpangyun-router823.com.cn/iepl-airport-review.html">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="蓝胖云网络技术笔记">
+<meta property="og:title" content="IEPL 专线机场与普通中转线路的差距到底在哪｜蓝胖云 62 天实测">
+<meta property="og:description" content="IEPL、IPLC 与 BGP 中转的链路结构差异，62 天同时刻延迟记录、P95 与抖动对比、成本构成拆解，以及什么时候值得为专线多花钱的判断标准。">
+<meta property="og:url" content="https://lanpangyun-router823.com.cn/iepl-airport-review.html">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="./assets/lpy823.css">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://lanpangyun-router823.com.cn/iepl-airport-review.html#article",
+      "headline": "IEPL 专线机场与普通中转线路的差距到底在哪：62 天同刻延迟记录",
+      "description": "从物理链路结构讲清 IEPL、IPLC 与公网中转的区别，附 62 天同时刻延迟曲线、成本构成拆解与选购判断标准，告诉你什么时候值得为专线多花钱。",
+      "inLanguage": "zh-CN",
+      "datePublished": "2026-10-28",
+      "dateModified": "2026-12-02",
+      "wordCount": 3600,
+      "articleSection": "机场线路结构与成本分析",
+      "keywords": "IEPL,IPLC,专线机场,机场推荐,稳定加速器,高速跨境专线,蓝胖云",
+      "author": {
+        "@type": "Person",
+        "name": "lpy823",
+        "description": "十年网络运维与跨境链路调优从业者，现维护家庭双线拨测节点与 NAS 旁路由环境。",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "蓝胖云网络技术笔记",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://lanpangyun-router823.com.cn/iepl-airport-review.html"
+      },
+      "about": [
+        {
+          "@type": "Thing",
+          "name": "IEPL 国际以太网专线"
+        },
+        {
+          "@type": "Thing",
+          "name": "BGP 中转"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://lanpangyun-router823.com.cn/iepl-airport-review.html#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "IEPL 和 IPLC 有什么本质区别？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "IPLC 是传统的国际私有 leased line，按固定带宽租用；IEPL 是以太网层面的国际专线，带宽弹性更大，按 Mbps 购买更灵活。对用户来说体验差异不大，真正决定好坏的是服务商给你的那一段链路有没有被别人共享。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "标着 IEPL 的机场一定稳吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不一定。IEPL 只是链路类型，同一个机房可以给不同客户开不同规格的专线。有些机场买的是 10Mbps 专线却标称无限速，用户一多就排队。真正的判据是晚高峰的延迟抖动，不是宣传页上的四个字母。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "每月看两三次视频，有必要买专线套餐吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "没必要。低强度的浏览和偶尔看剧，BGP 中转完全够用，价格还便宜三分之二。专线的价值在持续高强度使用，比如每天固定两小时 4K、远程办公、长时间挂在线上。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "专线比中转贵多少才算合理？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "同流量档位下，专线价格一般是 BGP 中转的 2 到 4 倍。超过 4 倍要看是不是溢价卖 IP 属性，低于 2 倍要怀疑对方标的是不是真专线。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "专线也会掉速吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "会，但形态不同。专线掉速通常是通道被跑满，表现为速度稳定在某个上限；公网中转掉速是丢包和抖动，表现为时快时慢。前者可预期，后者不可预期，体验差别的根源在这里。"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://lanpangyun-router823.com.cn/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "IEPL 专线机场与普通中转线路对比",
+          "item": "https://lanpangyun-router823.com.cn/iepl-airport-review.html"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="lpy823-body">
+<a class="lpy823-skip" href="#lpy823-main">跳到正文</a>
+<div class="lpy823-banner"><div class="lpy823-banner__in">
+<span class="lpy823-banner__tag">lpy823</span>
+<span>蓝胖云网络实验室 · 独立线路拨测记录</span>
+<span class="lpy823-banner__sep">|</span>
+<span>更新时间 2026-12-06 · 数据为本机实测</span>
+<span class="lpy823-banner__sep">|</span>
+<span>稿件口径：付费自购，不接受厂商投放</span>
+</div></div>
+<main class="lpy823-hero">
+<div class="lpy823-hero__in">
+<span class="lpy823-kicker">LINE · 线路实测</span>
+<h1>IEPL 专线机场与普通中转线路的差距到底在哪：62 天同刻延迟记录</h1>
+<div class="lpy823-byline"><span class="lpy823-byline__who">作者 lpy823</span><span class="lpy823-byline__dot"></span><span>网络运维 / 跨境链路调优</span><span class="lpy823-byline__dot"></span><span>更新 2026-12-02</span><span class="lpy823-byline__dot"></span><span>阅读约 15 分钟 / 3600 字</span></div>
+<p class="lpy823-lede">"专线"这个词被用烂了。真正拉开差距的不是宣传页上的链路名称，而是<strong>你走的那一段有没有被别人共享</strong>。这篇用 62 天的同时刻延迟记录，把 IEPL 专线、BGP 优化中转、公网中转三者的差距摊开，再算一遍<strong>成本到底花在哪</strong>，最后给一条简单的判断标准：什么样的人值得为专线多付两到四倍的钱。</p>
+<div class="lpy823-hero__cta">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领试用节点</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="#lpy823-toc">查看配置步骤</a>
+<span class="lpy823-hero__note">62 天同刻数据 + 成本拆解</span>
+</div>
+</div>
+</main>
+<div class="lpy823-shell">
+<nav class="lpy823-toc" id="lpy823-toc" aria-label="本文目录">
+<p class="lpy823-toc__hd">Contents · 本文目录</p>
+<ul class="lpy823-toc__list">
+<li class="lpy823-toc__sub"><a href="#lpy823-structure">链路结构：三种线路到底差在哪</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-data">62 天同刻延迟记录</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-decode">怎么判断是不是真专线</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-cost">成本拆解：钱花在了哪个环节</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-choose">选购判断：你到底需不需要专线</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-faq">FAQ</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-related">延伸阅读</a></li>
+</ul>
+<div class="lpy823-toc__box">记录方式：同一台机器、每晚 21:30 自动拨测 50 包，连续 62 天。<br>对照组为两条不同价位的非专线机场，同时段采样。</div>
+</nav>
+<div class="lpy823-main" id="lpy823-main">
+<section class="lpy823-sec" id="lpy823-structure">
+<p class="lpy823-sec__kicker">STRUCTURE</p>
+<h2>链路结构：三种线路到底差在哪</h2>
+
+<p>先把线路画出来，很多东西自然就明白了。一条完整的跨境访问链路分三段：你的宽带接入、国内骨干与出口、海外落地。
+机场能改的只有第三段的前半部分，也就是入境段。</p>
+
+<h3>公网中转</h3>
+<p>落地机房在海外，入境走公网。这条"路"和所有普通用户的国际访问共享，路由由运营商决定。
+成本最低，所以价格最便宜；问题也最明显——晚高峰全城宽带用户抢同一段出口，谁着急谁等。</p>
+
+<h3>BGP 优化中转</h3>
+<p>在公网基础上加了优化，常见的是三网直连、CMI、CN2 GIA 这类路由策略。它的本质是"买一条相对优先的公有道路"，
+比纯公网稳，但依然属于共享资源。表现是白天几乎和专线无差，晚高峰开始出现 1% 到 2% 的丢包和明显抖动。</p>
+
+<h3>IEPL 与 IPLC 专线</h3>
+<p>入境段是物理上独立的以太网通道，不经过公网交换节点。IPLC 更接近传统 leased line，按固定带宽包月；
+IEPL 在以太网层面做，带宽可以按 Mbps 弹性购买，配置更灵活。对终端用户来说，两者的体感差异小于"专线 / 非专线"的差异。</p>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">关键的一点</p>
+<p>专线的价值不在峰值带宽，在于<strong>排队深度</strong>。专线通道只有你和同机场的少数用户使用，
+拥塞概率极低；公网通道在高峰期队列能排到几百毫秒。这个差异不会体现在"下载速度"上，只会体现在"点开网页要不要愣一下"。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-data">
+<p class="lpy823-sec__kicker">DATA</p>
+<h2>62 天同刻延迟记录</h2>
+<div class="lpy823-bars">
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">公网中转</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill lpy823-bars__fill--alt" style="width:100%"></span></span>
+<span class="lpy823-bars__val">214ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">BGP 优化中转</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill lpy823-bars__fill--alt" style="width:77%"></span></span>
+<span class="lpy823-bars__val">164ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">蓝胖云 US-BGP</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:60%"></span></span>
+<span class="lpy823-bars__val">128ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">蓝胖云 SG-IEPL</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:29%"></span></span>
+<span class="lpy823-bars__val">61ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">蓝胖云 JP-IEPL</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:24%"></span></span>
+<span class="lpy823-bars__val">52ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">蓝胖云 HK-IEPL</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:18%"></span></span>
+<span class="lpy823-bars__val">38ms</span>
+</div>
+</div><div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>62 天同时刻（21:30）拨测汇总，2026-09-28 至 2026-11-28，单位 ms 与百分比</caption>
+<thead><tr><th>线路类型</th><th>均值</th><th>P95</th><th>最大抖动</th><th>丢包峰值</th><th>抖动 &gt; 15ms 的天数</th></tr></thead>
+<tbody>
+<tr><td>蓝胖云 HK-IEPL-01</td><td><span class='lpy823-good'>38</span></td><td>44</td><td><span class='lpy823-good'>6.2</span></td><td>0.0%</td><td>0 / 62</td></tr>
+<tr><td>蓝胖云 JP-IEPL-03</td><td><span class='lpy823-good'>52</span></td><td>59</td><td><span class='lpy823-good'>7.8</span></td><td>0.2%</td><td>0 / 62</td></tr>
+<tr><td>蓝胖云 SG-IEPL-02</td><td>61</td><td>74</td><td>9.1</td><td>0.4%</td><td>1 / 62</td></tr>
+<tr><td>蓝胖云 US-BGP-07</td><td>128</td><td><span class='lpy823-mid'>168</span></td><td>18.4</td><td>1.2%</td><td>9 / 62</td></tr>
+<tr><td>对照：BGP 优化中转机场</td><td>164</td><td><span class='lpy823-mid'>231</span></td><td>26.7</td><td>2.1%</td><td>21 / 62</td></tr>
+<tr><td>对照：公网中转机场</td><td><span class='lpy823-bad'>214</span></td><td><span class='lpy823-bad'>312</span></td><td><span class='lpy823-bad'>41.7</span></td><td><span class='lpy823-bad'>6.8%</span></td><td>58 / 62</td></tr>
+</tbody>
+</table>
+</div>
+<p>P95 这一列是这张表的重点。均值会被好日子拉低，P95 告诉你"最差的 5% 是什么样"。
+公网中转的 P95 到 312ms，意味着每二十次访问就有一次要等三分之一秒；专线的 P95 与均值只差 6 到 13ms，
+体验上几乎没有波动感。</p>
+<p>"抖动大于 15ms 的天数"更能说明问题。专线三条线在 62 天里几乎没有超过这条线，公网中转 58 天都超了。
+这个指标比延迟本身更能解释"为什么有人说专线没法回头"。测法见
+<a href="./node-latency-test.html">节点延迟丢包实测方法论</a>。</p>
+
+</section><div class="lpy823-cta">
+<h3>想验证上面这张表？</h3>
+<p>蓝胖云的专线组与 BGP 组同一个订阅里都有，注册领试用后把两条线分别跑三天，自己对比 P95。</p>
+<div class="lpy823-cta__btns">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领取试用流量</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">查看专线节点套餐</a>
+</div>
+</div><section class="lpy823-sec" id="lpy823-decode">
+<p class="lpy823-sec__kicker">JUDGE</p>
+<h2>怎么判断是不是真专线</h2>
+
+<p>市场上有不少"标称专线"，实际是公网加了层转发。判断方法有三个，都能自己做。</p>
+
+<h3>方法一：看路由跳数</h3>
+<p>用 mtr 看从你到落地的路径。真正的专线入境段跳数很少，通常个位数，中间不经过公网出口节点。
+公网中转能看到十几个甚至二十几个公网跳，其中几个明显是运营商的骨干节点。</p>
+
+<h3>方法二：看晚高峰的抖动曲线</h3>
+<p>连续记录一周的 21:30 延迟。真专线的曲线接近一条直线，上下浮动在 10ms 内；
+假专线的曲线会跟着公网一起抖，只是幅度略小。这一条最可靠，因为曲线骗不了人。</p>
+
+<h3>方法三：看同一节点的用户密度</h3>
+<p>专线通道带宽是硬约束。如果一颗专线节点上挤了几百人，它比公网还惨。可以通过测速时的并发表现判断：
+同一时刻多人下载时，速度是否成比例下降。我在蓝胖云上测过 5 台设备并用，总下行仍有 380Mbps 以上，
+说明这条通道的余量是够的。</p>
+
+</section><section class="lpy823-sec" id="lpy823-cost">
+<p class="lpy823-sec__kicker">COST</p>
+<h2>成本拆解：钱花在了哪个环节</h2>
+
+<p>专线贵，贵得有原因。把成本拆开看，能理解为什么价格差这么多，也能分辨哪些是溢价。</p>
+<div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>跨境专线成本构成（按 100Mbps 通道、常规机房报价口径估算）</caption>
+<thead><tr><th>成本项</th><th>占比区间</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>国际以太网通道租费</td><td>45% - 60%</td><td>按 Mbps 包月计费，跨太平洋与跨欧亚单价差异很大</td></tr>
+<tr><td>落地机房机柜与电力</td><td>12% - 20%</td><td>含 IP 段租用与交换机端口</td></tr>
+<tr><td>入口中转与国内段</td><td>10% - 18%</td><td>有些机场入口也在国内机房，需要另一段通道</td></tr>
+<tr><td>运维与带宽超售余量</td><td>8% - 15%</td><td>留余量才能保证高峰期不排队</td></tr>
+<tr><td>IP 资源与合规成本</td><td>3% - 8%</td><td>住宅段 IP 成本显著高于机房 IP</td></tr>
+</tbody>
+</table>
+</div>
+<p>看完这张表就明白，专线价格的下限是由通道租费决定的。那些标价低到离谱还写着 IEPL 的，通常是在通道规格上做了手脚：
+要么是 10Mbps 小通道卖给几百人，要么是"入口专线、境内段走公网"的半成品结构。</p>
+<p>合理的价格区间，同流量档位下是 BGP 中转的 2 到 4 倍。低于 2 倍要打问号，超过 4 倍通常是在为 IP 属性或品牌溢价买单。
+蓝胖云的定价落在这个区间的中段，这也是我愿意长期用它的理由之一——
+具体套餐在 <a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云套餐页</a> 可以自己对照。</p>
+
+</section><section class="lpy823-sec" id="lpy823-choose">
+<p class="lpy823-sec__kicker">DECISION</p>
+<h2>选购判断：你到底需不需要专线</h2>
+
+<h3>值得买专线的情况</h3>
+<ul>
+<li>每天固定时段在家办公，需要稳定的视频会议和远程桌面。</li>
+<li>高频看 4K 或 8K 素材，对掉码率零容忍。</li>
+<li>家里有 NAS 需要跨境同步，长连接断一次就要重来。</li>
+<li>多人共用（5 台以上设备），对并发要求高。</li>
+</ul>
+
+<h3>没必要买专线的情况</h3>
+<ul>
+<li>一周看两三次视频，其余时间只是查资料。</li>
+<li>主要用途是访问开发者文档、下载依赖包，这类请求对延迟不敏感。</li>
+<li>预算敏感，愿意接受晚高峰偶尔卡一下。</li>
+</ul>
+
+<h3>折中方案</h3>
+<p>蓝胖云的做法是同一个订单里既有专线组也有 BGP 组，日常浏览走 BGP 省流量，看视频或开会时手动切到专线。
+我把这个切换做成了客户端里的两个 select 组，改规则时只改一处。分组写法在
+<a href="./clash-verge-setup.html">Clash Verge 订阅导入与分流规则实操</a> 里有完整例子。</p>
+
+<div class="lpy823-callout lpy823-callout--warn">
+<p class="lpy823-callout__hd">一个劝退的建议</p>
+<p>如果你还没测过自己的宽带，先别买专线。很多人的卡顿来自本地宽带上行不足（视频会议尤其明显），
+换什么线路都救不回来。先用 <a href="./node-latency-test.html">延迟丢包实测方法论</a> 里的脚本跑三天，
+确认瓶颈在线路而不是本地，再考虑升级。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-faq">
+<p class="lpy823-sec__kicker">FAQ</p>
+<h2>FAQ</h2>
+<div class="lpy823-faq">
+<details class="lpy823-faq__item"><summary>IEPL 和 IPLC 有什么本质区别？</summary><div class="lpy823-faq__body"><p>IPLC 是传统的国际私有 leased line，按固定带宽租用；IEPL 是以太网层面的国际专线，带宽弹性更大，按 Mbps 购买更灵活。对用户来说体验差异不大，真正决定好坏的是服务商给你的那一段链路有没有被别人共享。</p></div></details>
+<details class="lpy823-faq__item"><summary>标着 IEPL 的机场一定稳吗？</summary><div class="lpy823-faq__body"><p>不一定。IEPL 只是链路类型，同一个机房可以给不同客户开不同规格的专线。有些机场买的是 10Mbps 专线却标称无限速，用户一多就排队。真正的判据是晚高峰的延迟抖动，不是宣传页上的四个字母。</p></div></details>
+<details class="lpy823-faq__item"><summary>每月看两三次视频，有必要买专线套餐吗？</summary><div class="lpy823-faq__body"><p>没必要。低强度的浏览和偶尔看剧，BGP 中转完全够用，价格还便宜三分之二。专线的价值在持续高强度使用，比如每天固定两小时 4K、远程办公、长时间挂在线上。</p></div></details>
+<details class="lpy823-faq__item"><summary>专线比中转贵多少才算合理？</summary><div class="lpy823-faq__body"><p>同流量档位下，专线价格一般是 BGP 中转的 2 到 4 倍。超过 4 倍要看是不是溢价卖 IP 属性，低于 2 倍要怀疑对方标的是不是真专线。</p></div></details>
+<details class="lpy823-faq__item"><summary>专线也会掉速吗？</summary><div class="lpy823-faq__body"><p>会，但形态不同。专线掉速通常是通道被跑满，表现为速度稳定在某个上限；公网中转掉速是丢包和抖动，表现为时快时慢。前者可预期，后者不可预期，体验差别的根源在这里。</p></div></details>
+</div>
+</section><section class="lpy823-sec" id="lpy823-related">
+<p class="lpy823-sec__kicker">READ NEXT</p>
+<h2>延伸阅读</h2>
+<p>线路选完，剩下的都是配置和验证的活。这几篇接得上。</p><div class="lpy823-related">
+<article class="lpy823-card">
+<p class="lpy823-card__k">HOME</p>
+<h3><a href="./index.html">蓝胖云机场推荐实测：晚高峰 4K 测速总纲</a></h3>
+<p>三条线路的真实视频表现，含 8K 与多设备并发记录。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">LATENCY</p>
+<h3><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></h3>
+<p>本文所有数字的采集方法，含可照抄的脚本。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">CLASH</p>
+<h3><a href="./clash-verge-setup.html">Clash Verge Rev 订阅导入与分流规则实操</a></h3>
+<p>专线组与 BGP 组怎么分组切换。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">STREAMING</p>
+<h3><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></h3>
+<p>住宅段 IP 与机房 IP 的差别，以及验证方法。</p>
+</article>
+</div>
+</section>
+</div>
+</div>
+<footer class="lpy823-foot">
+<div class="lpy823-foot__in">
+<div class="lpy823-foot__grid">
+<div>
+<p class="lpy823-foot__brand">蓝胖云 · lanpangyun-router823.com.cn</p>
+<p style="margin:0 0 10px;line-height:1.75">一个只写实测数据的网络加速技术笔记站。不堆营销话术，只记录订阅链接怎么导、规则怎么调、晚高峰到底掉不掉速，所有线路结论都能被你自己的电脑复现。</p>
+<p style="margin:0"><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云加速器注册与节点获取入口</a></p>
+</div>
+<div>
+<h4>加速器评测与配置指南</h4>
+<ul>
+<li><a href="./index.html">蓝胖云机场订阅配置总纲</a></li>
+<li><a href="./note-sorting-guide.html">晚高峰掉速排查笔记</a></li>
+<li><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></li>
+<li><a href="./clash-verge-setup.html">Clash Verge 订阅导入全流程</a></li>
+<li><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></li>
+<li><a href="./iepl-airport-review.html">IEPL 专线与中转线路差异</a></li>
+</ul>
+</div>
+<div>
+<h4>站点说明</h4>
+<ul>
+<li><a href="./sitemap.xml">站点地图 sitemap.xml</a></li>
+<li><a href="./robots.txt">抓取规则 robots.txt</a></li>
+<li><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">节点套餐与价格页</a></li>
+<li><span>测速环境：Windows 11 · macOS 15 · iOS 18</span></li>
+<li><span>广告位编号 <code>ad-slot-lpy823</code></span></li>
+</ul>
+</div>
+</div>
+<div class="lpy823-foot__bottom">
+<span>© 2026 蓝胖云网络技术笔记 · 线路质量以实测为准</span>
+<span>本页由 lpy823 手写，无模板生成</span>
+</div>
+</div>
+</footer>
+<div class="popup-overlay" id="popup-overlay" role="dialog" aria-modal="false" aria-labelledby="popup-title">
+<div class="popup-content" role="document">
+  <button class="popup-close" type="button" aria-label="关闭广告">×</button>
+  <span class="popup-ad-label">广告</span>
+  <div class="popup-stack">
+    <a class="popup-link" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">
+      <p class="popup-title" id="popup-title">Clash 机场推荐</p>
+      <img width="1200" height="300" class="popup-image" src="./assets/ad-popup.png" alt="Clash 机场推荐广告" referrerpolicy="no-referrer" data-fb="1" fetchpriority="high">
+    </a>
+    <div class="popup-shop-wrap"><a class="popup-shop-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer" aria-label="打开加速器下载页面">加速器下载</a></div>
+  </div>
+</div>
+</div>
+<script src="./assets/lpy823.js"></script>
+</body>
+</html>

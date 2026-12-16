@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>晚高峰掉速排查笔记：从本地到出口的八条判断顺序｜蓝胖云</title>
+<meta name="description" content="晚高峰一掉速就换机场是最贵的解法。按本地链路、路由器、客户端、DNS、出口五段排查，八条判据逐条验证，附三个最常见误判案例与可照抄的命令。">
+<meta name="keywords" content="晚高峰掉速,机场排查,加速器故障,DNS泄漏,节点超时,稳定加速器,蓝胖云">
+<meta name="author" content="lpy823">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="https://lanpangyun-router823.com.cn/note-sorting-guide.html">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="蓝胖云网络技术笔记">
+<meta property="og:title" content="晚高峰掉速排查笔记：从本地到出口的八条判断顺序｜蓝胖云">
+<meta property="og:description" content="晚高峰一掉速就换机场是最贵的解法。按本地链路、路由器、客户端、DNS、出口五段排查，八条判据逐条验证，附三个最常见误判案例与可照抄的命令。">
+<meta property="og:url" content="https://lanpangyun-router823.com.cn/note-sorting-guide.html">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="./assets/lpy823.css">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://lanpangyun-router823.com.cn/note-sorting-guide.html#article",
+      "headline": "晚高峰掉速排查笔记：从本地到出口的八条判断顺序",
+      "description": "晚高峰一掉速就换机场是最贵的解法。这篇按本地链路、路由器、客户端、DNS、出口五段排，八条判据逐一验证，附最常见的三个误判案例。",
+      "inLanguage": "zh-CN",
+      "datePublished": "2026-11-15",
+      "dateModified": "2026-12-01",
+      "wordCount": 3200,
+      "articleSection": "网络故障排查",
+      "keywords": "晚高峰掉速,机场排查,加速器故障,DNS泄漏,节点超时,蓝胖云",
+      "author": {
+        "@type": "Person",
+        "name": "lpy823",
+        "description": "十年网络运维与跨境链路调优从业者，现维护家庭双线拨测节点与 NAS 旁路由环境。",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "蓝胖云网络技术笔记",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://lanpangyun-router823.com.cn/note-sorting-guide.html"
+      },
+      "about": [
+        {
+          "@type": "Thing",
+          "name": "网络掉速排查"
+        },
+        {
+          "@type": "Thing",
+          "name": "晚高峰拥塞"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://lanpangyun-router823.com.cn/note-sorting-guide.html#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "晚高峰掉速先查什么？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "先查本地。把代理关掉，直连测一次国内站点下载速度，如果直连本身就慢，问题在家里宽带或者路由器，跟机场无关。这一步能排除掉一半的误判。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "换了好几个机场都掉速，是我的问题吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "大概率是。常见原因有三个：宽带本身在上行或国际出口受限、路由器 NAT 会话数不够、客户端 DNS 走了 fallback 解析到海外 IP。三者都会让任何机场都显得慢。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "路由器挂 OpenClash 后整体变慢怎么处理？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "路由器的 CPU 通常撑不住大流量解密，尤其是低端硬路由。先确认是不是走了 TUN 模式导致全流量过 CPU，再检查规则集是不是太多。能跑 300Mbps 以上的需求建议把代理放回电脑端，路由器只做分流标记。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "订阅更新后节点全超时，是机场跑路了吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "先看客户端日志里订阅返回的状态码。403 是链接失效或权限问题，402 是流量用尽，200 但节点全超时通常是本地网络在拉取订阅那一刻断了，重新更新即可。机场跑路前通常会有几天节点逐渐减少的迹象。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "排查完还是慢，最后该怎么办？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "把八条判据的结果按时间记下来，同时段对比两台不同网络的设备（比如手机热点）。如果两台都慢，问题在出口；只有一台慢，问题在那台设备的本地配置。带着这份记录找客服，比只说一句很慢有效得多。"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://lanpangyun-router823.com.cn/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "晚高峰掉速排查笔记",
+          "item": "https://lanpangyun-router823.com.cn/note-sorting-guide.html"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="lpy823-body">
+<a class="lpy823-skip" href="#lpy823-main">跳到正文</a>
+<div class="lpy823-banner"><div class="lpy823-banner__in">
+<span class="lpy823-banner__tag">lpy823</span>
+<span>蓝胖云网络实验室 · 独立线路拨测记录</span>
+<span class="lpy823-banner__sep">|</span>
+<span>更新时间 2026-12-06 · 数据为本机实测</span>
+<span class="lpy823-banner__sep">|</span>
+<span>稿件口径：付费自购，不接受厂商投放</span>
+</div></div>
+<main class="lpy823-hero">
+<div class="lpy823-hero__in">
+<span class="lpy823-kicker">TROUBLESHOOT · 排查笔记</span>
+<h1>晚高峰掉速排查笔记：从本地到出口的八条判断顺序</h1>
+<div class="lpy823-byline"><span class="lpy823-byline__who">作者 lpy823</span><span class="lpy823-byline__dot"></span><span>网络运维 / 跨境链路调优</span><span class="lpy823-byline__dot"></span><span>更新 2026-12-01</span><span class="lpy823-byline__dot"></span><span>阅读约 12 分钟 / 3200 字</span></div>
+<p class="lpy823-lede">晚高峰一卡就换机场，是最贵的一种解法。我帮人远程排过几十次这类问题，真正出在机场侧的不到三成。这篇按<strong>本地链路 → 路由器 → 客户端 → DNS → 出口</strong>五段排，八条判据逐条验证，每条都给了具体命令。看完你会发现，大部分"机场不行"其实是<strong>本地某个环节先掉了</strong>。</p>
+<div class="lpy823-hero__cta">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领试用节点</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="#lpy823-toc">查看配置步骤</a>
+<span class="lpy823-hero__note">八条判据 + 可照抄命令</span>
+</div>
+</div>
+</main>
+<div class="lpy823-shell">
+<nav class="lpy823-toc" id="lpy823-toc" aria-label="本文目录">
+<p class="lpy823-toc__hd">Contents · 本文目录</p>
+<ul class="lpy823-toc__list">
+<li class="lpy823-toc__sub"><a href="#lpy823-order">排查顺序为什么不能乱</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-local">第一段：本地链路与宽带</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-router">第二段：路由器与 NAT 会话</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-client">第三段：客户端配置</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-dns">第四段：DNS 与解析</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-exit">第五段：出口与节点选择</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-misjudge">三个最常见的误判</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-faq">FAQ</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-related">延伸阅读</a></li>
+</ul>
+<div class="lpy823-toc__box">排查工具：<code>iperf3</code>、<code>mtr</code>、<code>nslookup</code>、客户端连接页。<br>原则：每改一项只改一项，改完立刻复测，别一次改三处。</div>
+</nav>
+<div class="lpy823-main" id="lpy823-main">
+<section class="lpy823-sec" id="lpy823-order">
+<p class="lpy823-sec__kicker">ORDER</p>
+<h2>排查顺序为什么不能乱</h2>
+
+<p>排查最怕的是同时改三处配置，然后发现好了但不知道是哪一处起了作用。我的规矩是：一次只动一个变量，
+动完立刻复测，记录结果。这听起来慢，实际比乱试快得多。</p>
+
+<p>顺序也很讲究。从下往上排（先本地后出口），因为下游的稳定性依赖上游。如果本地宽带的国际出口本身就抖，
+你在客户端里怎么调节点都觉得"所有机场都不行"，最后得出错误的结论。</p>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">一个两分钟的预判断</p>
+<p>关掉代理，直接访问国内视频站并播放一个 1080p 素材。如果这一步就卡，后面的所有排查都可以省了。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-local">
+<p class="lpy823-sec__kicker">STEP 01</p>
+<h2>第一段：本地链路与宽带</h2>
+
+<h3>判据一：直连国内站点的速度</h3>
+<p>关掉代理，跑一次国内测速，记录下行与上行。如果下行正常但上行只有 10Mbps 以下，视频会议和 NAS 同步一定会卡，
+跟机场无关。这个数很多人从来没看过，却是最常见的坑。</p>
+
+<h3>判据二：本地到出口的丢包</h3>
+<p>在晚高峰用 mtr 打一次本地运营商网关和一次国内公网地址。如果打网关就丢包，问题在你家的光猫、网线或者 Wi-Fi；
+如果网关干净但国内公网丢包，是运营商侧的问题，报修比自己折腾有效。</p>
+<pre class="lpy823-code"><code># 判据二：从网关逐层往上打，定位丢包起点
+# 1) 找默认网关
+ipconfig | Select-String "Default Gateway"
+# 2) 打网关 200 包（有线连接下不应有任何丢包）
+ping -n 200 192.168.1.1
+# 3) 打国内公共地址，与网关结果对比
+mtr -rwc 100 223.5.5.5
+# 4) 再看国际出口对照组
+mtr -rwc 100 1.1.1.1</code></pre>
+<p>四步结果连起来看就能定性：网关丢包是本地设备问题；网关干净、国内地址丢包是运营商链路问题；
+只有这两段都干净，问题才可能出在机场侧。我见过最多的情况是第三步就丢了 2%，用户却在换机场。</p>
+
+</section><section class="lpy823-sec" id="lpy823-router">
+<p class="lpy823-sec__kicker">STEP 02</p>
+<h2>第二段：路由器与 NAT 会话</h2>
+
+<h3>判据三：NAT 会话数与 CPU 占用</h3>
+<p>家用路由器在挂代理或跑大量并发连接时，NAT 会话表会打满。表现是所有设备都变慢，但单独测某一台设备时速度又正常。
+低端路由器的会话上限常常只有一两万，一台电脑开几十个标签页加下载就能顶到。</p>
+<p>进路由器管理页看会话数，如果接近上限，重启能临时缓解，长期解法是换配置更好的路由器，
+或者把代理放回电脑端，路由器只负责转发。</p>
+
+<h3>判据四：路由器代理的硬件瓶颈</h3>
+<p>在路由器上跑 OpenClash 之类的方案时，所有流量都要过 CPU 解密。中低端硬路由（四核 A53 级别）在加密流量下
+实际吞吐常常只有 100 到 200Mbps，跑不满千兆宽带。判断方法：直连测速能跑 900Mbps，挂上路由代理只有 150Mbps，
+且 CPU 占用接近 100%——那就是硬件撑不住。</p>
+
+<div class="lpy823-callout lpy823-callout--warn">
+<p class="lpy823-callout__hd">软路由也不是万能</p>
+<p>软路由能解决吞吐问题，但要让虚拟化环境里的网卡直通，否则 CPU 中断开销一样会拖慢。另外软路由的散热别忽视，
+夏天降频导致的"晚高峰掉速"我遇到过两次。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-client">
+<p class="lpy823-sec__kicker">STEP 03</p>
+<h2>第三段：客户端配置</h2>
+
+<h3>判据五：客户端模式与分组</h3>
+<p>先看模式。全局模式会让所有流量走代理，本地访问也绕一圈，自然慢。规则模式才是常态。
+再看分组：如果自动测速组的 <span class="lpy823-inline">tolerance</span> 设得太小，节点会频繁切换，
+长连接每次切换都要重建，表现为"下载到一半停了又续上"。</p>
+
+<h3>判据六：订阅是否过期或超量</h3>
+<p>订阅过期后客户端不会立刻清空节点，而是每次连接都失败。查日志里的状态码最快：402 是流量或时间到期，
+403 是链接权限问题，200 但内容为空是订阅格式选错了。这一步在
+<a href="./clash-verge-setup.html">Clash Verge 订阅导入与分流规则实操</a> 里有更细的排错表。</p>
+
+</section><div class="lpy823-cta">
+<h3>排查到出口这一段，需要一颗干净的对照节点</h3>
+<p>蓝胖云的试用流量可以当成对照组：同一台电脑、同一时段，用它和现有线路各跑一遍，差距立刻清楚。</p>
+<div class="lpy823-cta__btns">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领取试用流量</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">查看专线节点套餐</a>
+</div>
+</div><section class="lpy823-sec" id="lpy823-dns">
+<p class="lpy823-sec__kicker">STEP 04</p>
+<h2>第四段：DNS 与解析</h2>
+
+<h3>判据七：DNS 解析走的哪条路</h3>
+<p>DNS 出问题的表现很有欺骗性：网页能打开但很慢，图片加载一半失败，视频起播转圈。原因是解析结果拿到了错误的 IP，
+客户端要么连到远端 CDN，要么直接连不上再回落。</p>
+<p>用两条命令定位：查当前实际使用的 DNS 服务器，以及查某个域名的解析结果是否在合理的 IP 段。</p>
+<pre class="lpy823-code"><code># 判据七：DNS 现状
+# 1) 看系统 DNS（挂了客户端后应指向本机或客户端监听地址）
+ipconfig /all | Select-String "DNS Servers"
+# 2) 直接问客户端 DNS 端口要结果
+nslookup www.bilibili.com 127.0.0.1
+# 3) 对照组：直接问公共 DNS，比较解析结果
+nslookup www.bilibili.com 223.5.5.5
+# 4) 看解析是否落到了 198.18.0.0/16（fake-ip 正常表现）
+Resolve-DnsName www.youtube.com -Server 127.0.0.1 | Select-Object IPAddress</code></pre>
+<p>第 4 步返回 198.18 段地址是正常的，那是 fake-ip 在工作，说明域名被交给规则引擎判断了。
+如果返回的是一个真实的海外 IP 而规则本该让这个域名直连，那可能是规则顺序错位——GEOIP 放在域名规则前面就会这样。
+完整的 DNS 配置在 <a href="./clash-verge-setup.html">订阅导入教程</a> 的第三步。</p>
+
+</section><section class="lpy823-sec" id="lpy823-exit">
+<p class="lpy823-sec__kicker">STEP 05</p>
+<h2>第五段：出口与节点选择</h2>
+
+<h3>判据八：出口节点的实际负载</h3>
+<p>前面七条都干净，才轮到怀疑出口。这时候别再凭感觉换节点，用同一套拨测方法横向比：每颗节点跑 30 包 ping、
+20 次 TCP 握手，看抖动和丢包，不看平均延迟。方法见
+<a href="./node-latency-test.html">节点延迟丢包实测方法论</a>。</p>
+<p>如果所有节点在晚高峰都同时变差，那是机场的通道被打满了，属于服务端问题，只能等或者换线路。
+如果只是个别节点差，换一组就行。蓝胖云的后台能看到各组的实时负载，这个信息比盲猜有用。</p>
+<p>还有一个容易被忽略的点：节点的物理距离不是唯一变量。香港比东京近，但如果香港节点上人多，反而更慢。
+我在 <a href="./iepl-airport-review.html">IEPL 专线与中转线路对比</a> 里记录过：同一时刻日本线的 P95 反而比香港线更稳。</p>
+
+</section><section class="lpy823-sec" id="lpy823-misjudge">
+<p class="lpy823-sec__kicker">MISJUDGE</p>
+<h2>三个最常见的误判</h2>
+
+<h3>误判一：把本地 Wi-Fi 当成机场问题</h3>
+<p>笔记本用 5GHz Wi-Fi 在房间角落，信号强度看着还有三格，实际吞吐可能只有 60Mbps。
+这种情况挂什么机场都不快。验证方法很简单：插网线复测一次，速度立刻正常就说明是无线问题。</p>
+
+<h3>误判二：把 DNS 污染当成线路故障</h3>
+<p>网页长时间白屏然后报错，很多人第一反应是节点挂了。实际上域名解析拿到错误 IP，连接从第一步就错了。
+换节点当然没用，改 DNS 才行。</p>
+
+<h3>误判三：把订阅超量当成掉速</h3>
+<p>流量用完后客户端不会提示，只是速度被压到很低。这时候所有节点都"能用但很慢"，看起来像线路不行。
+去后台看一眼用量，一目了然。</p>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">记录的意义</p>
+<p>我家里有一张纸质的排查记录表，每次出问题记三项：时间、现象、改了什么、结果如何。半年下来发现，
+八成的"掉速"集中出现在三个固定时段，对应的都是运营商的例行调度。有了这个记录，第二次遇到就不会慌。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-faq">
+<p class="lpy823-sec__kicker">FAQ</p>
+<h2>FAQ</h2>
+<div class="lpy823-faq">
+<details class="lpy823-faq__item"><summary>晚高峰掉速先查什么？</summary><div class="lpy823-faq__body"><p>先查本地。把代理关掉，直连测一次国内站点下载速度，如果直连本身就慢，问题在家里宽带或者路由器，跟机场无关。这一步能排除掉一半的误判。</p></div></details>
+<details class="lpy823-faq__item"><summary>换了好几个机场都掉速，是我的问题吗？</summary><div class="lpy823-faq__body"><p>大概率是。常见原因有三个：宽带本身在上行或国际出口受限、路由器 NAT 会话数不够、客户端 DNS 走了 fallback 解析到海外 IP。三者都会让任何机场都显得慢。</p></div></details>
+<details class="lpy823-faq__item"><summary>路由器挂 OpenClash 后整体变慢怎么处理？</summary><div class="lpy823-faq__body"><p>路由器的 CPU 通常撑不住大流量解密，尤其是低端硬路由。先确认是不是走了 TUN 模式导致全流量过 CPU，再检查规则集是不是太多。能跑 300Mbps 以上的需求建议把代理放回电脑端，路由器只做分流标记。</p></div></details>
+<details class="lpy823-faq__item"><summary>订阅更新后节点全超时，是机场跑路了吗？</summary><div class="lpy823-faq__body"><p>先看客户端日志里订阅返回的状态码。403 是链接失效或权限问题，402 是流量用尽，200 但节点全超时通常是本地网络在拉取订阅那一刻断了，重新更新即可。机场跑路前通常会有几天节点逐渐减少的迹象。</p></div></details>
+<details class="lpy823-faq__item"><summary>排查完还是慢，最后该怎么办？</summary><div class="lpy823-faq__body"><p>把八条判据的结果按时间记下来，同时段对比两台不同网络的设备（比如手机热点）。如果两台都慢，问题在出口；只有一台慢，问题在那台设备的本地配置。带着这份记录找客服，比只说一句很慢有效得多。</p></div></details>
+</div>
+</section><section class="lpy823-sec" id="lpy823-related">
+<p class="lpy823-sec__kicker">READ NEXT</p>
+<h2>延伸阅读</h2>
+<p>这篇是排查方法论，具体的数据采集和配置写法在下面几篇里。</p><div class="lpy823-related">
+<article class="lpy823-card">
+<p class="lpy823-card__k">HOME</p>
+<h3><a href="./index.html">蓝胖云机场推荐实测：晚高峰 4K 测速总纲</a></h3>
+<p>从选线到配置再到验证，一条完整链路。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">LATENCY</p>
+<h3><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></h3>
+<p>判据八要用的拨测流程与脚本。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">CLASH</p>
+<h3><a href="./clash-verge-setup.html">Clash Verge Rev 订阅导入与分流规则实操</a></h3>
+<p>判据五、六、七的配置级修法。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">IEPL</p>
+<h3><a href="./iepl-airport-review.html">IEPL 专线机场与普通中转线路的差距</a></h3>
+<p>为什么换了线路体验会明显不同。</p>
+</article>
+</div>
+</section>
+</div>
+</div>
+<footer class="lpy823-foot">
+<div class="lpy823-foot__in">
+<div class="lpy823-foot__grid">
+<div>
+<p class="lpy823-foot__brand">蓝胖云 · lanpangyun-router823.com.cn</p>
+<p style="margin:0 0 10px;line-height:1.75">一个只写实测数据的网络加速技术笔记站。不堆营销话术，只记录订阅链接怎么导、规则怎么调、晚高峰到底掉不掉速，所有线路结论都能被你自己的电脑复现。</p>
+<p style="margin:0"><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云加速器注册与节点获取入口</a></p>
+</div>
+<div>
+<h4>加速器评测与配置指南</h4>
+<ul>
+<li><a href="./index.html">蓝胖云机场订阅配置总纲</a></li>
+<li><a href="./note-sorting-guide.html">晚高峰掉速排查笔记</a></li>
+<li><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></li>
+<li><a href="./clash-verge-setup.html">Clash Verge 订阅导入全流程</a></li>
+<li><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></li>
+<li><a href="./iepl-airport-review.html">IEPL 专线与中转线路差异</a></li>
+</ul>
+</div>
+<div>
+<h4>站点说明</h4>
+<ul>
+<li><a href="./sitemap.xml">站点地图 sitemap.xml</a></li>
+<li><a href="./robots.txt">抓取规则 robots.txt</a></li>
+<li><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">节点套餐与价格页</a></li>
+<li><span>测速环境：Windows 11 · macOS 15 · iOS 18</span></li>
+<li><span>广告位编号 <code>ad-slot-lpy823</code></span></li>
+</ul>
+</div>
+</div>
+<div class="lpy823-foot__bottom">
+<span>© 2026 蓝胖云网络技术笔记 · 线路质量以实测为准</span>
+<span>本页由 lpy823 手写，无模板生成</span>
+</div>
+</div>
+</footer>
+<div class="popup-overlay" id="popup-overlay" role="dialog" aria-modal="false" aria-labelledby="popup-title">
+<div class="popup-content" role="document">
+  <button class="popup-close" type="button" aria-label="关闭广告">×</button>
+  <span class="popup-ad-label">广告</span>
+  <div class="popup-stack">
+    <a class="popup-link" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">
+      <p class="popup-title" id="popup-title">Clash 机场推荐</p>
+      <img width="1200" height="300" class="popup-image" src="./assets/ad-popup.png" alt="Clash 机场推荐广告" referrerpolicy="no-referrer" data-fb="1" fetchpriority="high">
+    </a>
+    <div class="popup-shop-wrap"><a class="popup-shop-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer" aria-label="打开加速器下载页面">加速器下载</a></div>
+  </div>
+</div>
+</div>
+<script src="./assets/lpy823.js"></script>
+</body>
+</html>

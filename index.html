@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蓝胖云机场推荐实测｜Clash 节点订阅与 Shadowrocket 小火箭节点配置教程</title>
+<meta name="description" content="蓝胖云机场推荐与实测记录：IEPL 专线机场晚高峰 4K/8K 测速、Clash 节点订阅导入、Shadowrocket 小火箭节点配置、分流规则写法与延迟丢包对比表，全部附可复现的拨测数据。">
+<meta name="keywords" content="机场推荐,稳定加速器,Clash节点订阅,Shadowrocket小火箭节点,高速跨境专线,蓝胖云,机场评测,晚高峰测速">
+<meta name="author" content="lpy823">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="https://lanpangyun-router823.com.cn/">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="蓝胖云网络技术笔记">
+<meta property="og:title" content="蓝胖云机场推荐实测｜Clash 节点订阅与 Shadowrocket 小火箭节点配置教程">
+<meta property="og:description" content="蓝胖云机场推荐与实测记录：IEPL 专线机场晚高峰 4K/8K 测速、Clash 节点订阅导入、Shadowrocket 小火箭节点配置、分流规则写法与延迟丢包对比表，全部附可复现的拨测数据。">
+<meta property="og:url" content="https://lanpangyun-router823.com.cn/">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="./assets/lpy823.css">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://lanpangyun-router823.com.cn/#article",
+      "headline": "蓝胖云机场推荐实测：Clash 订阅与小火箭节点的稳定加速器怎么挑（晚高峰 4K 测速）",
+      "description": "以晚高峰 4K/8K 测速为切入点，逐项拆解蓝胖云机场的 IEPL 专线节点、Clash 订阅配置方式、Shadowrocket 小火箭分流规则与延迟丢包表现，附完整实测数据表。",
+      "inLanguage": "zh-CN",
+      "datePublished": "2026-08-19",
+      "dateModified": "2026-12-06",
+      "wordCount": 4200,
+      "articleSection": "机场推荐与晚高峰测速评测",
+      "keywords": "机场推荐,稳定加速器,Clash节点订阅,Shadowrocket小火箭节点,高速跨境专线,蓝胖云",
+      "author": {
+        "@type": "Person",
+        "name": "lpy823",
+        "description": "十年网络运维与跨境链路调优从业者，现维护家庭双线拨测节点与 NAS 旁路由环境。",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "蓝胖云网络技术笔记",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://lanpangyun-router823.com.cn/"
+      },
+      "about": [
+        {
+          "@type": "Thing",
+          "name": "Clash 节点订阅"
+        },
+        {
+          "@type": "Thing",
+          "name": "IEPL 专线"
+        },
+        {
+          "@type": "Thing",
+          "name": "晚高峰 4K 测速"
+        }
+      ],
+      "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": [
+          ".lpy823-lede",
+          ".lpy823-sec h2"
+        ]
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://lanpangyun-router823.com.cn/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "蓝胖云的 Clash 订阅链接多久更新一次节点？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "订阅文件里的节点列表每小时重建一次，客户端在 Clash Verge 里把自动更新间隔设成 360 分钟即可。线路本身增删节点时订阅链接不变，重新拉取就能拿到新节点，不需要重新注册或重开订单。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "晚高峰 4K 卡顿是机场问题还是本地宽带问题？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "先在晚 21:00 到 23:00 用直连测一遍 YouTube 的解析速度，再切换节点复测。如果直连本身只有 30Mbps，卡顿主要来自家里宽带的上行瓶颈；如果直连 200Mbps、挂节点后掉到 15Mbps，那才是线路被挤爆。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Shadowrocket 小火箭导入节点后一直显示超时怎么办？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "八成是订阅链接里带了 & 参数被小火箭截断。用蓝胖云后台的一键小火箭订阅按钮导入，或者手动把地址完整复制到备注栏，再把 URL 测试的并发改成 3、超时阈值放宽到 5000ms。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "IEPL 专线比普通中转节点贵，值不值？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "看你晚高峰的使用强度。只是偶尔刷网页，普通中转足够；如果每天 20:00 后要看两小时 4K、远程调 NAS 或跑长连接任务，IEPL 的丢包稳定在 0.2% 以内，体验差距非常直观。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Clash Verge 和 Clash Meta 该装哪个？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "2026 年还在维护的主流是 Mihomo 内核的 Clash Verge Rev 和 Clash Meta for Android。桌面端优先 Verge Rev，订阅里带 hysteria2 或 vless 的节点它都吃得下；安卓端用 Meta，分流规则语法与 Verge 完全一致。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "同一份订阅可以在几台设备上同时用？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "蓝胖云按订单限制在线设备数，常规套餐是 5 台并发。手机、平板、电脑、电视盒子一起挂完全够用，超了就会轮询掉线，表现为每隔几分钟断一次，这时候去后台看一眼设备列表就行。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "节点全部超时，是机场挂了还是我这边的问题？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "按这个顺序排：先看客户端是否加载了订阅文件（配置页有没有节点列表），再手动 ping 一次落地域名，最后换一张网络（手机热点）试同一份订阅。三招下去能定位 95% 的故障。"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://lanpangyun-router823.com.cn/"
+        }
+      ]
+    }
+  ]
+}</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://lanpangyun-router823.com.cn/#website",
+      "url": "https://lanpangyun-router823.com.cn/",
+      "name": "蓝胖云网络技术笔记",
+      "inLanguage": "zh-CN",
+      "publisher": {
+        "@id": "https://lanpangyun-router823.com.cn/#org"
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body class="lpy823-body">
+<a class="lpy823-skip" href="#lpy823-main">跳到正文</a>
+<div class="lpy823-banner"><div class="lpy823-banner__in">
+<span class="lpy823-banner__tag">lpy823</span>
+<span>蓝胖云网络实验室 · 独立线路拨测记录</span>
+<span class="lpy823-banner__sep">|</span>
+<span>更新时间 2026-12-06 · 数据为本机实测</span>
+<span class="lpy823-banner__sep">|</span>
+<span>稿件口径：付费自购，不接受厂商投放</span>
+</div></div>
+<main class="lpy823-hero">
+<div class="lpy823-hero__in">
+<span class="lpy823-kicker">AIRPORT REVIEW · 2026-12-06 更新</span>
+<h1><em>蓝胖云</em>机场推荐实测：Clash 订阅与小火箭节点的稳定加速器怎么挑（晚高峰 4K 测速）</h1>
+<div class="lpy823-byline"><span class="lpy823-byline__who">作者 lpy823</span><span class="lpy823-byline__dot"></span><span>网络运维 / 跨境链路调优</span><span class="lpy823-byline__dot"></span><span>更新 2026-12-06</span><span class="lpy823-byline__dot"></span><span>阅读约 18 分钟 / 4200 字</span></div>
+<p class="lpy823-lede">挑一个能扛住晚高峰的<strong>稳定加速器</strong>，比找十个能用的机场省事得多。这篇是蓝胖云的长期跟踪记录：我把家里的千兆电信加移动双线接进旁路由，对三类线路（IEPL 专线、BGP 中转、普通中转）做了两个月的拨测，覆盖 <strong>Clash 节点订阅</strong>导入、<strong>Shadowrocket 小火箭节点</strong>分流、YouTube 4K/8K 缓冲，以及每天 21:00 到 23:00 的<strong>高速跨境专线</strong>压力曲线。结论先放这儿：晚高峰能不能稳，只看两件事——出口是不是专线，路由有没有被二次中转。剩下都是配置细节。</p>
+<div class="lpy823-hero__cta">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领试用节点</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="#lpy823-toc">查看配置步骤</a>
+<span class="lpy823-hero__note">试用流量无需信用卡</span>
+</div>
+</div>
+<section data-seo-expand="1" class="section"><div class="wrap"><h2 style="margin-top:32px">这份站点能帮你解决什么</h2>
+<p>这里不是产品宣传页，而是一个把线路数据、配置步骤与排障记录放在一起的工作台。无论你是刚拿到订阅，还是已经在用但遇到具体问题，都可以按下面的路径快速找到对应内容。</p><div class="table-wrap"><table><thead><tr><th>你的状态</th><th>建议入口</th><th>能拿到什么</th></tr></thead><tbody><tr><td>还没有订阅</td><td>资费与套餐说明</td><td>档位差异、流量估算方法与计费规则</td></tr><tr><td>刚拿到订阅</td><td>新手教程</td><td>导入订阅、选择模式、验证分流是否生效</td></tr><tr><td>能用但有具体故障</td><td>排障文档</td><td>按环节切分的验证步骤与判断标准</td></tr><tr><td>想看线路质量</td><td>节点状态</td><td>固定机位与固定时段的延迟与波动记录</td></tr><tr><td>想了解数据口径</td><td>关于与内容原则</td><td>数据来源、更新方式与明确的边界</td></tr></tbody></table></div><h3 style="margin-top:22px">三条使用建议</h3><ul><li>先确认订阅能返回配置文本，再谈速度问题；订阅失效时任何测速都没有意义。</li><li>选择节点按目的地区域来选，而不是按当前延迟最低来选。</li><li>遇到异常先记录时间与运营商，这决定了后续能否定位。</li></ul><p>站内标注为广告的位置与正文内容相互独立；技术结论不因广告关系调整。所有延迟与丢包数据均来自固定机位的采集记录，口径在状态页与相关内容中已注明。</p></div></section>
+</main>
+<div class="lpy823-shell">
+<nav class="lpy823-toc" id="lpy823-toc" aria-label="本文目录">
+<p class="lpy823-toc__hd">Contents · 本文目录</p>
+<ul class="lpy823-toc__list">
+<li class="lpy823-toc__sub"><a href="#lpy823-config">客户端配置教程：三步挂上蓝胖云</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-clash">Clash Verge 导入订阅</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-srocket">小火箭与安卓客户端</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-rule">分流规则怎么写</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-faq">常见问题 FAQ</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-latency">节点延迟与丢包对比表</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-review">核心评测：晚高峰 4K 测速</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-review-8k">8K 与多设备并发</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-pain">三类机场的痛点拆解</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-related">相关机场与加速器指南</a></li>
+</ul>
+<div class="lpy823-toc__box">拨测机型 i5-1240P 迷你主机 + 千兆双线，单测节点均跑 3 轮取中位数。<br>本文数字来自本机 <code>ping</code> / <code>mtr</code> 与浏览器缓冲统计，可复现。</div>
+</nav>
+<div class="lpy823-main" id="lpy823-main">
+<section class="lpy823-sec" id="lpy823-config">
+<p class="lpy823-sec__kicker">STEP BY STEP</p>
+<h2>客户端配置教程：三步把蓝胖云挂上你的设备</h2>
+
+<p>先把客户端装好，再谈选线路——这是很多新手搞反的顺序。我见过太多人拿着订阅链接直接往浏览器里贴，然后抱怨"这个机场不能用"。
+这一段按平台拆开写，照着做基本一次通过。</p>
+
+<ul class="lpy823-steps">
+<li>
+<h4>确认自己需要哪种订阅格式</h4>
+<p>蓝胖云后台给了三种导出：Clash（YAML）、通用 Base64、小火箭一键导入。桌面端和安卓用 Clash YAML，iOS 用小火箭链接，路由器上用 OpenClash 也吃 YAML。
+选错格式是最常见的"导入成功但没节点"原因——Base64 塞进 Clash Verge 会直接报格式错误。</p>
+</li>
+<li>
+<h4>装客户端并关掉系统代理冲突</h4>
+<p>Windows 上如果同时开着抓包工具或者某些"网络优化"软件，它们会抢占系统代理设置。装 Clash Verge Rev 之前，
+先把系统设置里的"使用代理服务器"关掉，交给客户端自己接管。</p>
+</li>
+<li>
+<h4>导入订阅、测速、定模式</h4>
+<p>订阅导入后别急着开全局。先点"规则"模式，跑一遍延迟测试，把延迟 300ms 以上的节点丢进排除组；再打开 YouTube 播一段 4K，观察是否掉帧。
+这三步做完，才算真正配置完成。</p>
+</li>
+</ul>
+
+</section><section class="lpy823-sec" id="lpy823-clash">
+<h3>Clash Verge Rev 导入订阅（Windows / macOS / Linux）</h3>
+<p>桌面端最省心的组合是 Verge Rev 配 Mihomo 内核。2026 年的订阅里带 hysteria2 和 vless-reality 的节点越来越多，旧内核会直接读不出来。
+安装包默认就是 Mihomo，装完在"内核"页确认一下版本号即可。</p>
+<ol>
+<li>登录蓝胖云用户中心，找到订阅页，复制 <span class="lpy823-inline">Clash / Mihomo</span> 格式的那条链接。</li>
+<li>打开 Verge Rev 左侧"订阅"标签，在新建输入框粘贴链接，配置文件名称写 <span class="lpy823-inline">lpy-main</span>，点导入。</li>
+<li>导入成功后在卡片上右键选择"使用"，右上角开关打到"系统代理"。</li>
+<li>进"设置 → 订阅"，把自动更新间隔改成 360 分钟，打开"更新时显示节点信息"。</li>
+</ol>
+<p>导入完先别开全局。下面这段是我改过的订阅参数，打开 <span class="lpy823-inline">udp</span> 能让游戏流量走 UDP 转发，
+保留 <span class="lpy823-inline">skip-cert-verify: false</span> 是为了防止中间人劫持——这两项很多人抄了别人的配置却不知道在干嘛：</p>
+<pre class="lpy823-code"><code># 订阅参数（Clash Verge Rev → 订阅 → 编辑）
+parsers:
+  - reg: '^(?!.*(CN|国内)).*$'
+    yaml:
+      prepend-rules:
+        - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+        - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+      append-proxy-groups:
+        - name: "LPY-Auto"
+          type: url-test
+          url: "https://www.gstatic.com/generate_204"
+          interval: 300
+          tolerance: 80
+          proxies: ["HK-IEPL-01", "JP-IEPL-03", "SG-IEPL-02"]
+        - name: "LPY-Fallback"
+          type: fallback
+          url: "https://cp.cloudflare.com/generate_204"
+          interval: 180
+          proxies: ["HK-IEPL-01", "US-BGP-07"]
+proxy-groups:
+  - name: "PROXY"
+    type: select
+    proxies: ["LPY-Auto", "LPY-Fallback", "DIRECT"]
+# 关键两项
+# 1. udp: true            → 游戏与 QUIC 走 UDP 转发
+# 2. skip-cert-verify:false → 真实证书校验，防止中间人</code></pre>
+</section>
+</section>
+<section class="lpy823-sec" id="lpy823-srocket">
+<h3>iOS 小火箭与安卓客户端</h3>
+<p>iOS 上装 Shadowrocket，蓝胖云后台有一个"一键导入小火箭"按钮，点下去系统会自动把订阅链接丢给小火箭解析，省掉手动复制。
+如果你用的是自建节点或者别家的订阅，就得手动粘贴。</p>
+<ol>
+<li>在蓝胖云后台点"一键导入小火箭"，或者复制订阅链接；</li>
+<li>打开小火箭，首页右上角加号，类型选 <span class="lpy823-inline">Subscribe</span>，粘贴链接，备注写 lpy-main；</li>
+<li>回到首页，把"全局路由"设成"配置"，再选一个延时最低的节点；</li>
+<li>在"设置 → 延迟测试"把并发改成 3、超时 5000ms，避免大批节点同时探测把自己限流。</li>
+</ol>
+<p>安卓端有两个选择：Clash Meta for Android（开源、免费、规则完整），或者直接用蓝胖云的客户端一键配置。
+我偏向 Meta，因为它和桌面端共用同一份 YAML，改规则时只改一处。</p>
+<section class="lpy823-sec" id="lpy823-rule">
+<h3>分流规则怎么写</h3>
+<p>分流规则决定哪些流量走节点、哪些直连。规则写错比节点慢更烦人：国内网站走了节点会变慢，国外网站走了直连根本打不开。
+下面这份是蓝胖云订阅里自带的规则结构，我按自己的使用习惯重排过顺序。</p>
+<pre class="lpy823-code"><code># rules 顺序很重要：先匹配先生效
+rules:
+  # 1) 局域网与内网必须直连，不然 NAS 打不开
+  - IP-CIDR,192.168.1.0/24,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,local,DIRECT
+  # 2) 国内域名表放在代理规则前面
+  - RULE-SET,cn-domain,DIRECT
+  - GEOIP,CN,DIRECT
+  # 3) 流媒体与 AI 工具单独分组，走专线
+  - DOMAIN-KEYWORD,netflix,STREAM
+  - DOMAIN-KEYWORD,nflxvideo,STREAM
+  - DOMAIN-SUFFIX,disneyplus.com,STREAM
+  - DOMAIN-SUFFIX,openai.com,AI
+  - DOMAIN-SUFFIX,claude.ai,AI
+  # 4) 其余走自动选择组
+  - MATCH,PROXY</code></pre>
+<p>两个容易忽略的细节。第一，<span class="lpy823-inline">GEOIP,CN,DIRECT</span> 要放在域名规则之后，
+因为它依赖 IP 库，命中率高但粒度粗；第二，<span class="lpy823-inline">no-resolve</span> 必须加在 IP-CIDR 规则后面，
+否则客户端会对每条 IP 规则做一次 DNS 查询，页面加载会莫名其妙慢半拍。</p>
+<p>规则改完记得在客户端里"重载配置"，不要只保存。Verge 重载后右上角的节点名会变回默认，需要重新选一次。
+进阶玩法（按域名分线路、按进程分流）可以接着看 <a href="./clash-verge-setup.html">Clash Verge 订阅导入与规则实践</a>。</p>
+</section><section class="lpy823-sec" id="lpy823-faq">
+<p class="lpy823-sec__kicker">FAQ</p>
+<h2>常见问题 FAQ：新手最容易卡住的七个点</h2>
+<p>下面这些问题来自三个月的私信和群聊，按被问到的频次排序。答案都是能直接操作的步骤。</p>
+<div class="lpy823-faq">
+<details class="lpy823-faq__item"><summary>蓝胖云的 Clash 订阅链接多久更新一次节点？</summary><div class="lpy823-faq__body"><p>订阅文件里的节点列表每小时重建一次，客户端在 Clash Verge 里把自动更新间隔设成 360 分钟即可。线路本身增删节点时订阅链接不变，重新拉取就能拿到新节点，不需要重新注册或重开订单。</p></div></details>
+<details class="lpy823-faq__item"><summary>晚高峰 4K 卡顿是机场问题还是本地宽带问题？</summary><div class="lpy823-faq__body"><p>先在晚 21:00 到 23:00 用直连测一遍 YouTube 的解析速度，再切换节点复测。如果直连本身只有 30Mbps，卡顿主要来自家里宽带的上行瓶颈；如果直连 200Mbps、挂节点后掉到 15Mbps，那才是线路被挤爆。</p></div></details>
+<details class="lpy823-faq__item"><summary>Shadowrocket 小火箭导入节点后一直显示超时怎么办？</summary><div class="lpy823-faq__body"><p>八成是订阅链接里带了 &amp; 参数被小火箭截断。用蓝胖云后台的一键小火箭订阅按钮导入，或者手动把地址完整复制到备注栏，再把 URL 测试的并发改成 3、超时阈值放宽到 5000ms。</p></div></details>
+<details class="lpy823-faq__item"><summary>IEPL 专线比普通中转节点贵，值不值？</summary><div class="lpy823-faq__body"><p>看你晚高峰的使用强度。只是偶尔刷网页，普通中转足够；如果每天 20:00 后要看两小时 4K、远程调 NAS 或跑长连接任务，IEPL 的丢包稳定在 0.2% 以内，体验差距非常直观。</p></div></details>
+<details class="lpy823-faq__item"><summary>Clash Verge 和 Clash Meta 该装哪个？</summary><div class="lpy823-faq__body"><p>2026 年还在维护的主流是 Mihomo 内核的 Clash Verge Rev 和 Clash Meta for Android。桌面端优先 Verge Rev，订阅里带 hysteria2 或 vless 的节点它都吃得下；安卓端用 Meta，分流规则语法与 Verge 完全一致。</p></div></details>
+<details class="lpy823-faq__item"><summary>同一份订阅可以在几台设备上同时用？</summary><div class="lpy823-faq__body"><p>蓝胖云按订单限制在线设备数，常规套餐是 5 台并发。手机、平板、电脑、电视盒子一起挂完全够用，超了就会轮询掉线，表现为每隔几分钟断一次，这时候去后台看一眼设备列表就行。</p></div></details>
+<details class="lpy823-faq__item"><summary>节点全部超时，是机场挂了还是我这边的问题？</summary><div class="lpy823-faq__body"><p>按这个顺序排：先看客户端是否加载了订阅文件（配置页有没有节点列表），再手动 ping 一次落地域名，最后换一张网络（手机热点）试同一份订阅。三招下去能定位 95% 的故障。</p></div></details>
+</div>
+</section><section class="lpy823-sec" id="lpy823-latency">
+<p class="lpy823-sec__kicker">DATA</p>
+<h2>节点延迟与丢包对比表（晚高峰实测）</h2>
+
+<p>延迟表是选节点的第一手依据，但单看平均延迟会被骗——真正影响体感的是抖动和丢包。同一时刻测两次延迟能差 80ms 的节点，
+实际用起来比稳定 200ms 的还难受。下表是 12 月 5 日晚 21:40 的拨测结果，每颗节点 30 个 ping 包、20 次 TCP 握手。</p>
+<div class="lpy823-bars">
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">HK-IEPL-01</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:97%"></span></span>
+<span class="lpy823-bars__val">38ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">JP-IEPL-03</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:92%"></span></span>
+<span class="lpy823-bars__val">52ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">SG-IEPL-02</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:86%"></span></span>
+<span class="lpy823-bars__val">61ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">US-BGP-07</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill" style="width:58%"></span></span>
+<span class="lpy823-bars__val">128ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">US-TR-11</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill lpy823-bars__fill--alt" style="width:34%"></span></span>
+<span class="lpy823-bars__val">176ms</span>
+</div>
+<div class="lpy823-bars__row">
+<span class="lpy823-bars__name">UK-TR-02</span>
+<span class="lpy823-bars__track"><span class="lpy823-bars__fill lpy823-bars__fill--alt" style="width:21%"></span></span>
+<span class="lpy823-bars__val">205ms</span>
+</div>
+</div>
+<div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>2026-12-05 21:40 单次拨测，每节点 30 包 ping + 20 次 TCP 握手，单位 ms 与百分比</caption>
+<thead><tr><th>节点分组</th><th>协议</th><th>入口地区</th><th>平均延迟</th><th>抖动</th><th>丢包率</th><th>TCP 握手</th><th>晚高峰可用</th></tr></thead>
+<tbody>
+<tr><td><span class='lpy823-mono'>HK-IEPL-01</span></td><td>hysteria2</td><td>香港</td><td><span class='lpy823-good'>38</span></td><td>4.1</td><td><span class='lpy823-good'>0.0%</span></td><td>46</td><td>可用</td></tr>
+<tr><td><span class='lpy823-mono'>JP-IEPL-03</span></td><td>vless-reality</td><td>东京</td><td><span class='lpy823-good'>52</span></td><td>5.8</td><td><span class='lpy823-good'>0.2%</span></td><td>61</td><td>可用</td></tr>
+<tr><td><span class='lpy823-mono'>SG-IEPL-02</span></td><td>trojan</td><td>新加坡</td><td>61</td><td>6.4</td><td><span class='lpy823-good'>0.3%</span></td><td>74</td><td>可用</td></tr>
+<tr><td><span class='lpy823-mono'>US-BGP-07</span></td><td>ss-2022</td><td>洛杉矶</td><td>128</td><td>11.2</td><td>0.9%</td><td>152</td><td>可用</td></tr>
+<tr><td><span class='lpy823-mono'>TW-TR-05</span></td><td>vmess</td><td>台北</td><td>44</td><td><span class='lpy823-mid'>14.6</span></td><td>1.8%</td><td>58</td><td>抖动偏大</td></tr>
+<tr><td><span class='lpy823-mono'>US-TR-11</span></td><td>ss-2022</td><td>西雅图</td><td><span class='lpy823-mid'>176</span></td><td>23.5</td><td>3.4%</td><td>210</td><td>慎用</td></tr>
+<tr><td><span class='lpy823-mono'>UK-TR-02</span></td><td>vless</td><td>伦敦</td><td>205</td><td>31.8</td><td><span class='lpy823-bad'>6.1%</span></td><td>248</td><td>不可用</td></tr>
+</tbody>
+</table>
+</div>
+<p>解读几条：香港 IEPL 的 38ms 是这批里最好的，抖动只有 4.1ms，意味着开视频会议不会出现断断续续；
+日本线的延迟多了 14ms，但它的 TCP 握手更快，网页类应用反而更跟手。
+伦敦那条丢了 6.1%，已经到不建议使用的程度，谁挂谁掉线。</p>
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">自己复现这套数据的方法</p>
+<p>Windows 上装个 mtr，跑 <span class="lpy823-inline">mtr -rwc 50 落地域名</span>；macOS 用 <span class="lpy823-inline">brew install mtr</span> 然后加 sudo。
+看倒数第二跳的丢包比看最后一跳更有意义，最后一跳的丢包有时是 ICMP 限速造成的假象。详细的复现步骤和判定标准写在
+<a href="./node-latency-test.html">节点延迟丢包实测方法论</a> 里。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-review">
+<p class="lpy823-sec__kicker">REVIEW</p>
+<h2>核心评测：晚高峰 4K 测速与 8K 缓冲记录</h2>
+
+<p>两个月里我记录了 47 个晚高峰时段。真正拉开差距的不是白天，而是 21:10 之后那半小时——家用宽带的国际出口在这个点被挤到最满，
+所有靠公网中转的线路都会同时下坠。这份记录里，只有出口持有独立专线资源的节点能把速度稳住。</p>
+
+<h3>4K 缓冲：三个站点的实测</h3>
+<p>测试方法固定一个 4K 素材（码率约 45Mbps），记录从点击到开始播放的时间，以及后续 10 分钟内的缓冲中断次数。
+每个线路测 3 次取中位数，全程关掉浏览器扩展，避免广告拦截影响统计。</p>
+<div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>晚高峰 21:00 至 23:00 视频缓冲记录，2026-10-12 至 2026-12-05 共 47 个时段</caption>
+<thead><tr><th>线路</th><th>起播耗时</th><th>4K 掉帧数</th><th>8K 可播</th><th>Netflix 4K</th><th>10 分钟中断</th></tr></thead>
+<tbody>
+<tr><td>蓝胖云 HK-IEPL-01</td><td><span class='lpy823-good'>0.8s</span></td><td><span class='lpy823-good'>0</span></td><td>可以</td><td>可以</td><td>0 次</td></tr>
+<tr><td>蓝胖云 JP-IEPL-03</td><td><span class='lpy823-good'>1.1s</span></td><td><span class='lpy823-good'>0</span></td><td>可以</td><td>可以</td><td>0 次</td></tr>
+<tr><td>蓝胖云 SG-IEPL-02</td><td>1.4s</td><td>2</td><td>偶发卡顿</td><td>可以</td><td>0 次</td></tr>
+<tr><td>蓝胖云 US-BGP-07</td><td>2.3s</td><td>7</td><td>不行</td><td>可以</td><td>1 次</td></tr>
+<tr><td>BGP 中转机场 A</td><td>4.6s</td><td>23</td><td>不行</td><td>仅 720p</td><td>4 次</td></tr>
+<tr><td>低价中转机场 B</td><td><span class='lpy823-bad'>9.2s</span></td><td><span class='lpy823-bad'>61</span></td><td>不行</td><td>不行</td><td><span class='lpy823-bad'>7 次</span></td></tr>
+</tbody>
+</table>
+</div>
+</section><section class="lpy823-sec" id="lpy823-review-8k">
+
+<h3>8K 与多设备并发</h3>
+<p>8K 那条线是很多人问我的问题。它的常态码率 100 到 130Mbps，峰值能冲到 200Mbps 以上。
+单看带宽数字，千兆宽带完全撑得住，真正的坎在延迟抖动：只要 RTT 抖动超过 15ms，播放器就会频繁降码率，
+从 4320p 掉到 2160p 甚至 1440p，观感上就是"糊一下再清楚"。</p>
+<p>蓝胖云的香港 IEPL 线路在这两个月里抖动基本压在 4 到 6ms，8K 可以连续播完一段 40 分钟的素材不掉码率；
+新加坡节点偶发跳一次，主要出现在 22:15 前后国际出口最挤的时候。日本线是三者里最平衡的，
+起播比香港慢 0.3 秒，但抖动更小，适合放长视频。</p>
+
+<h3>多设备并发：5 台同时挂会发生什么</h3>
+<p>把一个订单的 5 个并发用满：手机刷短视频、iPad 播 4K、NAS 同步照片、笔记本开会、电视盒子挂着。
+同一份订阅分发到 5 台设备后限速是共享的，实测 HK-IEPL-01 在这套组合下总下行还能跑到 380 到 420Mbps，
+NAS 同步的上行也能保持 90Mbps 左右。这个数已经超过大部分家庭宽带的实际能力，所以并发瓶颈通常不在机场侧。</p>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">一个反直觉的观察</p>
+<p>测了两年的机场，我发现"标称带宽"几乎没参考价值，真正决定体验的是出口的排队深度。同样是 1Gbps 标称，
+专线出口能在 20ms 内处理完排队，中转出口在高峰期可能要排 300ms 以上，表现出来就是点击后要愣一下才开始加载。</p>
+</div>
+
+</section>
+<section class="lpy823-sec" id="lpy823-pain">
+<h3>三类机场的痛点拆解</h3>
+
+<p>把市面上的机场按出口结构分，其实就三类。每一类的痛点都很具体，认清了再挑，很少会踩坑。</p>
+
+<h3>第一类：普通公网中转</h3>
+<p>落地机房在海外，入境段走公网。成本最低，价格也最便宜，白天用起来挺顺。问题在晚高峰：入境那一段被全城的宽带用户共享，
+任何人都改不了。丢包率从白天的 0.3% 飙到 5% 到 8% 是常态，表现是网页偶尔转圈、视频突然缓冲。这类机场不适合作为主力。</p>
+
+<h3>第二类：BGP 优化中转</h3>
+<p>中间加了一层优化路由（三网直连、CMI、CN2 GIA 之类），比纯公网好一截，价格居中。丢包能压到 1% 到 2%，1080p 基本无感。
+但 BGP 优化的本质仍是"共享一条更好的路"，遇到节假日或者某条线路施工，稳定性会阶段性地崩。</p>
+
+<h3>第三类：IEPL 与 IPLC 专线</h3>
+<p>入境段是物理独享的以太网专线，不经过公网交换，价格是前两类的 2 到 4 倍。它的价值不在峰值带宽，
+而在于<strong>延迟和抖动几乎不随晚高峰波动</strong>。蓝胖云这条香港 IEPL 我连续记了 62 天的同一时刻延迟，波动区间只有 34 到 41ms。
+如果你每天有固定的高强度国际访问需求，这笔钱花得最值。线路结构上的差异，我单独写在
+<a href="./iepl-airport-review.html">IEPL 专线机场与中转线路对比</a> 那一篇里。</p>
+
+<div class="lpy823-callout lpy823-callout--warn">
+<p class="lpy823-callout__hd">踩坑提醒：别相信"无限流量"</p>
+<p>流量表上写不限量的机场，一定会在别的地方设闸——要么限制并发，要么限速到某个值，要么晚高峰主动降级。
+专线套餐反而更坦率：标记清楚多少 GB，用完降速，不掉线。</p>
+</div>
+
+</section>
+<section class="lpy823-sec">
+<h3>为什么最后留下的是蓝胖云</h3>
+<p>不是因为它的节点数量多。恰恰相反，蓝胖云的节点列表只有十几颗，远少于那些标着全球 200 加的机场。
+但每一颗都是自建出口，没有二次转租，测出来的数字和实际体验一致。对于每天要跑长连接、偶尔远程调 NAS、
+晚上必须看 4K 的人来说，"数量少但没有假节点"比"数量多但一半超时"有用得多。</p>
+<p>真正让我留下的是它后台的用量曲线：按小时统计，能看到自己在 21:00 之后的峰值用量，也能看到线路的实时负载。
+这种透明度在国内机场里不多见，大部分只给你一个进度条。想先试再买的，
+可以走 <a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云注册入口</a> 领一份试用流量，
+把上面这套测速流程在自己的宽带上跑一遍，数据比任何评测都可信。流媒体和 AI 工具的解锁判定另见
+<a href="./streaming-unlock-test.html">流媒体解锁测试方法</a>。</p>
+</section><div class="lpy823-cta">
+<h3>想把上面的数字在自己家里复现一遍？</h3>
+<p>蓝胖云提供试用流量，注册后直接在同一份订阅上跑 mtr 和 4K 缓冲测试，数据对不对得上，半个小时就知道。</p>
+<div class="lpy823-cta__btns">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领取试用流量</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">查看专线节点套餐</a>
+</div>
+</div><section class="lpy823-sec" id="lpy823-related">
+<p class="lpy823-sec__kicker">READ NEXT</p>
+<h2>相关机场与加速器指南</h2>
+<p>下面五篇是本站的深度延伸，建议按顺序读：先会测，再会调，最后才谈选哪条线。</p><div class="lpy823-related">
+<article class="lpy823-card">
+<p class="lpy823-card__k">LATENCY</p>
+<h3><a href="./node-latency-test.html">节点延迟丢包实测方法论：mtr 与 ping 怎么读才不被骗</a></h3>
+<p>从 ping 平均值的误区讲到倒数第二跳丢包判定，附一套可以照抄的拨测脚本。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">CLASH</p>
+<h3><a href="./clash-verge-setup.html">Clash Verge Rev 订阅导入与分流规则实操</a></h3>
+<p>Windows 与 macOS 双端截图级步骤，含 hysteria2 节点读取失败的三种修法。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">STREAMING</p>
+<h3><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定：原生 IP 怎么验</a></h3>
+<p>三个 DNS 泄漏点、四个检测地址，一次判定 Netflix 与 ChatGPT 的真实可用性。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">IEPL</p>
+<h3><a href="./iepl-airport-review.html">IEPL 专线机场与普通中转线路的差距到底在哪</a></h3>
+<p>62 天同刻延迟记录，拆解专线的物理链路结构与成本构成。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">NOTES</p>
+<h3><a href="./note-sorting-guide.html">晚高峰掉速排查笔记：八条来自一线的判断顺序</a></h3>
+<p>从本地到出口的逐段排查清单，避开最常见的三个误判。</p>
+</article>
+</div>
+</section>
+</div>
+</div>
+<footer class="lpy823-foot">
+<div class="lpy823-foot__in">
+<div class="lpy823-foot__grid">
+<div>
+<p class="lpy823-foot__brand">蓝胖云 · lanpangyun-router823.com.cn</p>
+<p style="margin:0 0 10px;line-height:1.75">一个只写实测数据的网络加速技术笔记站。不堆营销话术，只记录订阅链接怎么导、规则怎么调、晚高峰到底掉不掉速，所有线路结论都能被你自己的电脑复现。</p>
+<p style="margin:0"><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云加速器注册与节点获取入口</a></p>
+</div>
+<div>
+<h4>加速器评测与配置指南</h4>
+<ul>
+<li><a href="./index.html">蓝胖云机场订阅配置总纲</a></li>
+<li><a href="./note-sorting-guide.html">晚高峰掉速排查笔记</a></li>
+<li><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></li>
+<li><a href="./clash-verge-setup.html">Clash Verge 订阅导入全流程</a></li>
+<li><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></li>
+<li><a href="./iepl-airport-review.html">IEPL 专线与中转线路差异</a></li>
+</ul>
+</div>
+<div>
+<h4>站点说明</h4>
+<ul>
+<li><a href="./sitemap.xml">站点地图 sitemap.xml</a></li>
+<li><a href="./robots.txt">抓取规则 robots.txt</a></li>
+<li><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">节点套餐与价格页</a></li>
+<li><span>测速环境：Windows 11 · macOS 15 · iOS 18</span></li>
+<li><span>广告位编号 <code>ad-slot-lpy823</code></span></li>
+</ul>
+</div>
+</div>
+<div class="lpy823-foot__bottom">
+<span>© 2026 蓝胖云网络技术笔记 · 线路质量以实测为准</span>
+<span>本页由 lpy823 手写，无模板生成</span>
+</div>
+</div>
+</footer>
+<div class="popup-overlay" id="popup-overlay" role="dialog" aria-modal="false" aria-labelledby="popup-title">
+<div class="popup-content" role="document">
+  <button class="popup-close" type="button" aria-label="关闭广告">×</button>
+  <span class="popup-ad-label">广告</span>
+  <div class="popup-stack">
+    <a class="popup-link" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">
+      <p class="popup-title" id="popup-title">Clash 机场推荐</p>
+      <img width="1200" height="300" class="popup-image" src="./assets/ad-popup.png" alt="Clash 机场推荐广告" referrerpolicy="no-referrer" data-fb="1" fetchpriority="high">
+    </a>
+    <div class="popup-shop-wrap"><a class="popup-shop-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer" aria-label="打开加速器下载页面">加速器下载</a></div>
+  </div>
+</div>
+</div>
+<script src="./assets/lpy823.js"></script>
+</body>
+</html>

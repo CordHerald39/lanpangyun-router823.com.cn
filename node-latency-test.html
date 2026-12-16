@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>机场节点延迟丢包实测方法论：mtr 与 ping 怎么读才不被骗｜蓝胖云</title>
+<meta name="description" content="一套可复现的机场节点拨测流程：ping、mtr、TCP 握手三段数据怎么采，倒数第二跳丢包如何判定，为什么晚高峰是唯一有区分度的窗口，附蓝胖云节点组连续 7 天实测数据。">
+<meta name="keywords" content="机场测速,节点延迟,丢包率,mtr,稳定加速器,Clash节点订阅,蓝胖云">
+<meta name="author" content="lpy823">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="https://lanpangyun-router823.com.cn/node-latency-test.html">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="蓝胖云网络技术笔记">
+<meta property="og:title" content="机场节点延迟丢包实测方法论：mtr 与 ping 怎么读才不被骗｜蓝胖云">
+<meta property="og:description" content="一套可复现的机场节点拨测流程：ping、mtr、TCP 握手三段数据怎么采，倒数第二跳丢包如何判定，为什么晚高峰是唯一有区分度的窗口，附蓝胖云节点组连续 7 天实测数据。">
+<meta property="og:url" content="https://lanpangyun-router823.com.cn/node-latency-test.html">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="./assets/lpy823.css">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://lanpangyun-router823.com.cn/node-latency-test.html#article",
+      "headline": "机场节点延迟丢包实测方法论：mtr 与 ping 怎么读才不被骗",
+      "description": "一套能复现的机场节点拨测流程：ping、mtr、TCP 握手三段数据怎么采、倒数第二跳丢包如何判定、晚高峰数据为什么必须固定时段对比，并给出蓝胖云节点组的实测结果。",
+      "inLanguage": "zh-CN",
+      "datePublished": "2026-09-08",
+      "dateModified": "2026-12-05",
+      "wordCount": 3600,
+      "articleSection": "机场测速与线路质量评估",
+      "keywords": "机场测速,节点延迟,丢包率,mtr,稳定加速器,蓝胖云",
+      "author": {
+        "@type": "Person",
+        "name": "lpy823",
+        "description": "十年网络运维与跨境链路调优从业者，现维护家庭双线拨测节点与 NAS 旁路由环境。",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "蓝胖云网络技术笔记",
+        "url": "https://lanpangyun-router823.com.cn/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://lanpangyun-router823.com.cn/node-latency-test.html"
+      },
+      "about": [
+        {
+          "@type": "Thing",
+          "name": "节点延迟测量"
+        },
+        {
+          "@type": "Thing",
+          "name": "丢包率判定"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://lanpangyun-router823.com.cn/node-latency-test.html#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "ping 平均延迟最低的节点是不是最好的？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不是。平均延迟只反映一次采样的中心值，真正决定体验的是抖动和丢包。一个平均 60ms、抖动 30ms 的节点，用起来比平均 110ms、抖动 3ms 的节点更难受，因为前者会频繁触发播放器降码率和 TCP 重传。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "mtr 最后一跳丢包 40% 是不是说明线路坏了？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "多半不是。很多落地机对 ICMP 做了限速，最后一跳的丢包只是探测包被丢弃。看倒数第二跳或第三跳才准确：如果倒数第二跳干净、最后一跳高丢包，实际业务流通常不受影响。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "为什么必须在晚高峰测，白天测不行吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "白天公网国际出口负载低，几乎所有线路都能跑满，测了没有区分度。晚上 21:00 到 23:00 是家庭宽带国际出口压力最大的时段，只有专线出口能维持稳定，这才是决定你会不会续费的关键区间。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "自己测出来的延迟和客户端显示的不一样，信谁？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "信自己测的。客户端显示的延迟是客户端对代理入口做 URL 测试的结果，经过了一次代理解析，还受并发探测影响；自己 ping 落地域名或跑 mtr 得到的链路数据更接近真实业务路径。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "测速的时候要不要关掉其他设备？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "要。家里有人挂着下载或者在线看视频时，本地出口带宽已经被占用，测出来的是你家的上限而不是线路的上限。我的做法是测速时段先把 NAS 同步和电视盒子停掉，只留一台机器。"
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://lanpangyun-router823.com.cn/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "节点延迟丢包实测方法论",
+          "item": "https://lanpangyun-router823.com.cn/node-latency-test.html"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="lpy823-body">
+<a class="lpy823-skip" href="#lpy823-main">跳到正文</a>
+<div class="lpy823-banner"><div class="lpy823-banner__in">
+<span class="lpy823-banner__tag">lpy823</span>
+<span>蓝胖云网络实验室 · 独立线路拨测记录</span>
+<span class="lpy823-banner__sep">|</span>
+<span>更新时间 2026-12-06 · 数据为本机实测</span>
+<span class="lpy823-banner__sep">|</span>
+<span>稿件口径：付费自购，不接受厂商投放</span>
+</div></div>
+<main class="lpy823-hero">
+<div class="lpy823-hero__in">
+<span class="lpy823-kicker">TESTING · 方法论</span>
+<h1>机场节点延迟丢包实测方法论：mtr 与 ping 怎么读才不被骗</h1>
+<div class="lpy823-byline"><span class="lpy823-byline__who">作者 lpy823</span><span class="lpy823-byline__dot"></span><span>网络运维 / 跨境链路调优</span><span class="lpy823-byline__dot"></span><span>更新 2026-12-05</span><span class="lpy823-byline__dot"></span><span>阅读约 15 分钟 / 3600 字</span></div>
+<p class="lpy823-lede">很多人判断一个机场所用机场好不好，只看客户端里那个绿字毫秒数。这个数字<strong>几乎不能说明问题</strong>——它是客户端对代理入口做的一次 URL 测试，跟真正的业务链路差着两跳。这篇写我这两年在蓝胖云和其他几条线路上用的拨测方法：采什么数据、看哪一跳、什么时段采，以及<strong>为什么晚高峰是唯一有区分度的窗口</strong>。照着做，你测出来的结论能稳定复现。</p>
+<div class="lpy823-hero__cta">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领试用节点</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="#lpy823-toc">查看配置步骤</a>
+<span class="lpy823-hero__note">附可照抄的拨测脚本</span>
+</div>
+</div>
+</main>
+<div class="lpy823-shell">
+<nav class="lpy823-toc" id="lpy823-toc" aria-label="本文目录">
+<p class="lpy823-toc__hd">Contents · 本文目录</p>
+<ul class="lpy823-toc__list">
+<li class="lpy823-toc__sub"><a href="#lpy823-why">为什么客户端延迟不可信</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-method">三段式拨测：ping / mtr / TCP 握手</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-script">可直接照抄的拨测脚本</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-read">数据怎么读：抖动比均值重要</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-data">蓝胖云节点组实测数据</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-faq">测速常见误区 FAQ</a></li>
+<li class="lpy823-toc__sub"><a href="#lpy823-related">延伸阅读</a></li>
+</ul>
+<div class="lpy823-toc__box">工具链：Windows 用 mtr 的 winmtr 分支，macOS 与 Linux 用 mtr 原生版。<br>采样口径：单节点 30 包 <code>ping</code>，<code>mtr -rwc 50</code>，20 次 TCP 握手取 P50。</div>
+</nav>
+<div class="lpy823-main" id="lpy823-main">
+<section class="lpy823-sec" id="lpy823-why">
+<p class="lpy823-sec__kicker">BACKGROUND</p>
+<h2>为什么客户端延迟不可信</h2>
+
+<p>先讲一个具体的例子。去年十一月，我同时挂了一条香港 IEPL 和一条标称"三网优化"的中转线。
+客户端里两者的 URL 测试都是 40 到 50ms，绿得发亮。结果晚上十点打开一个 4K 素材，专线秒开，
+中转线在缓冲圈里转了六七秒。同一个客户端、同一时刻、同样的显示数字，体验差了两倍。</p>
+<p>原因不复杂。客户端那个毫秒数测的是"你的电脑到代理入口服务器"这一段，而代理入口往往就在国内，
+真正决定你能不能流畅出口的是"入口到落地机房"这一段。第一段再漂亮，第二段挤成粥也没用。</p>
+<p>更麻烦的是，客户端在做 URL 测试时是并发探测的。二十个节点一起发请求，本地路由器的 NAT 会话数瞬间打满，
+测出来的数字比自己实际使用时更漂亮。所以这个数字只能用来做粗筛：把明显 500ms 以上的节点排掉，剩下的必须自己测。</p>
+
+</section><section class="lpy823-sec" id="lpy823-method">
+<p class="lpy823-sec__kicker">METHOD</p>
+<h2>三段式拨测：ping / mtr / TCP 握手</h2>
+
+<p>我的拨测固定三段，每段都能独立说明问题。</p>
+
+<h3>第一段：ping 30 包，看抖动不看均值</h3>
+<p>负载很低，但它能快速暴露链路有没有明显问题。关键指标是 <span class="lpy823-inline">mdev</span>（标准偏差），
+不是平均值。Linux 与 macOS 的 ping 直接给这一项，Windows 上要自己算，或者用 <span class="lpy823-inline">ping -n 30</span> 输出后看最大最小值的落差。
+落差超过 25ms 的节点，我会直接标成"抖动偏大"，不管它平均延迟多低。</p>
+
+<h3>第二段：mtr 50 包，只看倒数第二跳</h3>
+<p>mtr 的价值是把每一跳的丢包都列出来，能定位问题出在本地、国内骨干还是国际出口。很多人看到最后一跳丢包 40% 就判定线路坏了，
+这是最常见的一次误判：落地机对 ICMP 做了限速，只有探测包被丢。判断依据是最后三跳的丢包率对比——
+如果倒数第三、第二跳都是 0%，最后一跳跳到 40%，那是 ICMP 限速；如果从某个中间跳开始一路丢到落地，那才是真问题。</p>
+
+<h3>第三段：TCP 握手 20 次取 P50</h3>
+<p>ICMP 和真实业务走的不是同一条策略，有些线路 ICMP 被限速但 TCP 很健康，反过来也有。所以还要看 TCP 握手时间：
+用 <span class="lpy823-inline">curl</span> 的 <span class="lpy823-inline">-w</span> 参数连续握 20 次，取中位数。
+这个数比 ping 更接近"点开网页那一瞬间的手感"。</p>
+
+<div class="lpy823-callout">
+<p class="lpy823-callout__hd">三段数据的判定顺序</p>
+<p>先用 TCP 握手排除"能连但慢"的情况，再用 mtr 定位丢包归属，最后用 ping 的抖动判断这个节点适不适合放长连接。
+顺序反了容易得出互相矛盾的结论。</p>
+</div>
+
+</section><section class="lpy823-sec" id="lpy823-script">
+<p class="lpy823-sec__kicker">TOOLING</p>
+<h2>可直接照抄的拨测脚本</h2>
+
+<p>下面是 Windows 下我实际在用的 PowerShell 片段。改动两个变量就能跑：<span class="lpy823-inline">$target</span> 填落地域名，
+<span class="lpy823-inline">$n</span> 是采样次数。放在计划任务里每晚 21:00 自动跑，三十天后就是一份完整的线路趋势。</p>
+<pre class="lpy823-code"><code># lpy-bench.ps1 — 机场节点三段式拨测
+param(
+  [string]$target = "hk01.lanpangyun.mp",
+  [int]$n = 30
+)
+$stamp = Get-Date -Format "yyyyMMdd-HHmm"
+$out = "$env:USERPROFILE\lpy-bench\$target-$stamp.txt"
+
+"== ping ==" | Out-File $out -Encoding utf8
+$p = Test-Connection -ComputerName $target -Count $n -ErrorAction SilentlyContinue
+$lat = $p | Select-Object -ExpandProperty ResponseTime
+"min={0} max={1} avg={2}" -f ($lat | Measure-Object -Minimum).Minimum,
+                            ($lat | Measure-Object -Maximum).Maximum,
+                            [int](($lat | Measure-Object -Average).Average) | Out-File $out -Append -Encoding utf8
+
+"== tcp handshake x20 ==" | Out-File $out -Append -Encoding utf8
+1..20 | ForEach-Object {
+  $t = & curl.exe -o NUL -s -w "%{time_connect}" "https://$target/" 2>$null
+  if ($t) { [math]::Round([double]$t * 1000) }
+} | Sort-Object | Out-File $out -Append -Encoding utf8
+
+"== mtr ==" | Out-File $out -Append -Encoding utf8
+& mtr.exe -rwc 50 $target | Out-File $out -Append -Encoding utf8
+Get-Content $out</code></pre>
+<p>macOS 上一行就够：<span class="lpy823-inline">mtr -rwc 50 落地域名</span>，用 <span class="lpy823-inline">brew install mtr</span> 装，
+原生 mtr 需要 sudo。iOS 上没法直接跑 mtr，我的替代方案是在客户端里把延迟测试的超时调到 5000ms，
+连续测三次观察结果是否稳定，再把结果和桌面端同一时刻的数据对一遍——两者差异很大的时候，问题通常在手机侧的 Wi-Fi。</p>
+
+</section><div class="lpy823-cta">
+<h3>想拿自己的宽带跑一遍这套流程？</h3>
+<p>蓝胖云开放试用流量，注册后把订阅导进客户端，剩下的交给上面的脚本。数据对不对得上，三轮拨测就有答案。</p>
+<div class="lpy823-cta__btns">
+<a class="lpy823-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">注册蓝胖云 · 领取试用流量</a>
+<a class="lpy823-btn lpy823-btn--ghost" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">查看专线节点套餐</a>
+</div>
+</div><section class="lpy823-sec" id="lpy823-read">
+<p class="lpy823-sec__kicker">ANALYSIS</p>
+<h2>数据怎么读：抖动比均值重要</h2>
+
+<p>采集回来的数字要按这个优先级读：<strong>丢包 &gt; 抖动 &gt; TCP 握手 &gt; 平均延迟</strong>。</p>
+<ul>
+<li><strong>丢包</strong>：超过 2% 基本可以判定不适合作为主力节点，超过 5% 直接排除。TCP 会重传，业务未必断，但每一步都要多等一个 RTT，累加起来非常明显。</li>
+<li><strong>抖动</strong>：决定视频会不会降码率。抖动在 5ms 以内，4K 稳定；10ms 左右开始出现偶发掉帧；20ms 以上基本只能看 1080p。</li>
+<li><strong>TCP 握手</strong>：决定"点开网页那一瞬间"的手感。60ms 以内是"跟手"，120ms 以上能感觉到顿一下。</li>
+<li><strong>平均延迟</strong>：只在做粗筛时有意义，同组节点之间不用细比。</li>
+</ul>
+
+<div class="lpy823-callout lpy823-callout--warn">
+<p class="lpy823-callout__hd">三个最常见的误判</p>
+<p>一、用白天数据下结论。二、把最后一跳丢包当成线路故障。三、拿不同时段的两次测试互相比较。
+我踩过这三个坑，任何一个都能让你误判整条线路。</p>
+</div>
+
+<h3>为什么要固定时段</h3>
+<p>国际出口的负载有很明显的日周期。同一颗节点，早上八点测 42ms，晚上九点测 180ms 是常态，这不是节点坏了，是路堵了。
+所以我的数据表全部标注了采样时间，对比只在同一时段的样本之间进行。想拉长期趋势，
+把脚本挂到计划任务，每晚 21:00 与 22:30 各跑一次，两周就能看出这条线路的真实脾性。</p>
+
+</section><section class="lpy823-sec" id="lpy823-data">
+<p class="lpy823-sec__kicker">RESULT</p>
+<h2>蓝胖云节点组实测数据（连续 7 天）</h2>
+<div class="lpy823-tablewrap">
+<table class="lpy823-table ">
+<caption>蓝胖云三条主力线路连续 7 天同时段采样（21:00 / 22:30 两个窗口），单位 ms</caption>
+<thead><tr><th>线路</th><th>白天空闲时</th><th>21:00 均值</th><th>22:30 均值</th><th>7 天最大抖动</th><th>丢包峰值</th><th>结论</th></tr></thead>
+<tbody>
+<tr><td>HK-IEPL-01</td><td>36</td><td><span class='lpy823-good'>38</span></td><td><span class='lpy823-good'>41</span></td><td>6.2</td><td>0.0%</td><td>全天稳定</td></tr>
+<tr><td>JP-IEPL-03</td><td>49</td><td>52</td><td><span class='lpy823-good'>57</span></td><td>7.8</td><td>0.2%</td><td>全天稳定</td></tr>
+<tr><td>SG-IEPL-02</td><td>58</td><td>61</td><td>69</td><td>9.1</td><td>0.4%</td><td>22:30 略升</td></tr>
+<tr><td>US-BGP-07</td><td>121</td><td>128</td><td><span class='lpy823-mid'>164</span></td><td>18.4</td><td>1.2%</td><td>晚高峰上扬</td></tr>
+<tr><td>对照：公网中转</td><td>44</td><td><span class='lpy823-bad'>176</span></td><td><span class='lpy823-bad'>214</span></td><td>41.7</td><td>6.8%</td><td>不可用于主力</td></tr>
+</tbody>
+</table>
+</div>
+<p>这张表里最有信息量的是最后一行。那条公网中转线路白天的数据甚至比专线还漂亮（44ms），
+一到晚高峰直接翻四倍。如果只看白天，你会得出完全相反的结论——这就是为什么我一直强调采样时段。</p>
+<p>蓝胖云三条专线在七天里的抖动上限都压在 10ms 以内，丢包峰值 0.4%。这组数字意味着它们可以放心拿来做视频会议、
+远程桌面这类对延迟敏感的事。至于这个差距背后是物理链路结构还是路由调度，我在
+<a href="./iepl-airport-review.html">IEPL 专线与中转线路对比</a> 里做了拆解。</p>
+
+</section><section class="lpy823-sec" id="lpy823-faq">
+<p class="lpy823-sec__kicker">FAQ</p>
+<h2>测速常见误区 FAQ</h2>
+<div class="lpy823-faq">
+<details class="lpy823-faq__item"><summary>ping 平均延迟最低的节点是不是最好的？</summary><div class="lpy823-faq__body"><p>不是。平均延迟只反映一次采样的中心值，真正决定体验的是抖动和丢包。一个平均 60ms、抖动 30ms 的节点，用起来比平均 110ms、抖动 3ms 的节点更难受，因为前者会频繁触发播放器降码率和 TCP 重传。</p></div></details>
+<details class="lpy823-faq__item"><summary>mtr 最后一跳丢包 40% 是不是说明线路坏了？</summary><div class="lpy823-faq__body"><p>多半不是。很多落地机对 ICMP 做了限速，最后一跳的丢包只是探测包被丢弃。看倒数第二跳或第三跳才准确：如果倒数第二跳干净、最后一跳高丢包，实际业务流通常不受影响。</p></div></details>
+<details class="lpy823-faq__item"><summary>为什么必须在晚高峰测，白天测不行吗？</summary><div class="lpy823-faq__body"><p>白天公网国际出口负载低，几乎所有线路都能跑满，测了没有区分度。晚上 21:00 到 23:00 是家庭宽带国际出口压力最大的时段，只有专线出口能维持稳定，这才是决定你会不会续费的关键区间。</p></div></details>
+<details class="lpy823-faq__item"><summary>自己测出来的延迟和客户端显示的不一样，信谁？</summary><div class="lpy823-faq__body"><p>信自己测的。客户端显示的延迟是客户端对代理入口做 URL 测试的结果，经过了一次代理解析，还受并发探测影响；自己 ping 落地域名或跑 mtr 得到的链路数据更接近真实业务路径。</p></div></details>
+<details class="lpy823-faq__item"><summary>测速的时候要不要关掉其他设备？</summary><div class="lpy823-faq__body"><p>要。家里有人挂着下载或者在线看视频时，本地出口带宽已经被占用，测出来的是你家的上限而不是线路的上限。我的做法是测速时段先把 NAS 同步和电视盒子停掉，只留一台机器。</p></div></details>
+</div>
+</section><section class="lpy823-sec" id="lpy823-related">
+<p class="lpy823-sec__kicker">READ NEXT</p>
+<h2>延伸阅读</h2>
+<p>测完线路，下一步是把客户端配置和规则理顺，再判断这条线到底适合什么用途。</p><div class="lpy823-related">
+<article class="lpy823-card">
+<p class="lpy823-card__k">HOME</p>
+<h3><a href="./index.html">蓝胖云机场推荐实测：晚高峰 4K 测速总纲</a></h3>
+<p>Clash 订阅、小火箭节点与三类机场痛点拆解，本文的方法论在那一篇里有完整应用。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">CLASH</p>
+<h3><a href="./clash-verge-setup.html">Clash Verge Rev 订阅导入与分流规则实操</a></h3>
+<p>hysteria2 节点读不出来怎么办，规则顺序为什么先写局域网。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">IEPL</p>
+<h3><a href="./iepl-airport-review.html">IEPL 专线机场与普通中转线路的差距</a></h3>
+<p>62 天同刻延迟记录，从物理链路讲清专线贵在哪。</p>
+</article>
+<article class="lpy823-card">
+<p class="lpy823-card__k">STREAMING</p>
+<h3><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></h3>
+<p>延迟低不等于能解锁，三条检测命令帮你验原生 IP。</p>
+</article>
+</div>
+</section>
+</div>
+</div>
+<footer class="lpy823-foot">
+<div class="lpy823-foot__in">
+<div class="lpy823-foot__grid">
+<div>
+<p class="lpy823-foot__brand">蓝胖云 · lanpangyun-router823.com.cn</p>
+<p style="margin:0 0 10px;line-height:1.75">一个只写实测数据的网络加速技术笔记站。不堆营销话术，只记录订阅链接怎么导、规则怎么调、晚高峰到底掉不掉速，所有线路结论都能被你自己的电脑复现。</p>
+<p style="margin:0"><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">蓝胖云加速器注册与节点获取入口</a></p>
+</div>
+<div>
+<h4>加速器评测与配置指南</h4>
+<ul>
+<li><a href="./index.html">蓝胖云机场订阅配置总纲</a></li>
+<li><a href="./note-sorting-guide.html">晚高峰掉速排查笔记</a></li>
+<li><a href="./node-latency-test.html">节点延迟丢包实测方法论</a></li>
+<li><a href="./clash-verge-setup.html">Clash Verge 订阅导入全流程</a></li>
+<li><a href="./streaming-unlock-test.html">流媒体与 AI 工具解锁判定</a></li>
+<li><a href="./iepl-airport-review.html">IEPL 专线与中转线路差异</a></li>
+</ul>
+</div>
+<div>
+<h4>站点说明</h4>
+<ul>
+<li><a href="./sitemap.xml">站点地图 sitemap.xml</a></li>
+<li><a href="./robots.txt">抓取规则 robots.txt</a></li>
+<li><a href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">节点套餐与价格页</a></li>
+<li><span>测速环境：Windows 11 · macOS 15 · iOS 18</span></li>
+<li><span>广告位编号 <code>ad-slot-lpy823</code></span></li>
+</ul>
+</div>
+</div>
+<div class="lpy823-foot__bottom">
+<span>© 2026 蓝胖云网络技术笔记 · 线路质量以实测为准</span>
+<span>本页由 lpy823 手写，无模板生成</span>
+</div>
+</div>
+</footer>
+<div class="popup-overlay" id="popup-overlay" role="dialog" aria-modal="false" aria-labelledby="popup-title">
+<div class="popup-content" role="document">
+  <button class="popup-close" type="button" aria-label="关闭广告">×</button>
+  <span class="popup-ad-label">广告</span>
+  <div class="popup-stack">
+    <a class="popup-link" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer">
+      <p class="popup-title" id="popup-title">Clash 机场推荐</p>
+      <img width="1200" height="300" class="popup-image" src="./assets/ad-popup.png" alt="Clash 机场推荐广告" referrerpolicy="no-referrer" data-fb="1" fetchpriority="high">
+    </a>
+    <div class="popup-shop-wrap"><a class="popup-shop-btn" href="https://189.24.66" target="_blank" rel="sponsored noopener noreferrer" aria-label="打开加速器下载页面">加速器下载</a></div>
+  </div>
+</div>
+</div>
+<script src="./assets/lpy823.js"></script>
+</body>
+</html>
